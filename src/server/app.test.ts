@@ -1,0 +1,90 @@
+import { Accounts } from "./accounts.ts";
+import { createApp } from "./app.ts";
+import { readConfig } from "./config.ts";
+import { SignIn } from "./signin.ts";
+
+async function app(env: Record<string, string>) {
+  const config = readConfig(env);
+  const accounts = await Accounts.open({ env: config.accounts, demo: config.demo, dataDir: null });
+  return createApp({
+    config,
+    accounts,
+    signIn: new SignIn(config.adminPassword),
+    version: "0.0.0",
+  });
+}
+
+const get = (path: string, headers: Record<string, string> = {}) =>
+  new Request(`http://panel.test${path}`, { headers });
+const send = (path: string, method: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`http://panel.test${path}`, {
+    method,
+    headers: { "content-type": "application/json", host: "panel.test", ...headers },
+    body: JSON.stringify(body),
+  });
+
+describe("the panel's API", () => {
+  it("serves demo zones without sign-in when no password is set", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const domains = await (await handle(get("/api/dns/demo-private"))).json();
+    expect(domains).toEqual({ domains: ["example.net", "example.org"] });
+    const zone = await (await handle(get("/api/dns/demo-private/example.org"))).json();
+    expect(zone.zone.dnssec).toBe(true);
+    expect(zone.records.length).toBeGreaterThan(3);
+    expect((await handle(get("/api/dns/demo-private/example.com"))).status).toBe(404);
+  });
+
+  it("asks for the admin password when one is set", async () => {
+    const handle = await app({ NETCUP_DEMO: "true", ADMIN_PASSWORD: "correct horse" });
+    expect((await handle(get("/api/netcup-accounts"))).status).toBe(401);
+    expect((await handle(get("/api/workbench/frame"))).status).toBe(401);
+    expect((await handle(send("/api/session", "POST", { password: "wrong" }))).status).toBe(401);
+
+    const signedIn = await handle(send("/api/session", "POST", { password: "correct horse" }));
+    expect(signedIn.status).toBe(200);
+    const cookie = signedIn.headers.get("set-cookie")!;
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    const session = cookie.split(";")[0]!;
+    const list = await handle(get("/api/netcup-accounts", { cookie: session }));
+    expect(list.status).toBe(200);
+    expect(await list.json()).toHaveLength(2);
+  });
+
+  it("refuses changes from another site", async () => {
+    const handle = await app({});
+    const answer = await handle(
+      send("/api/netcup-accounts", "POST", {}, { origin: "https://evil.example" }),
+    );
+    expect(answer.status).toBe(403);
+  });
+
+  it("creates an account and shows it masked", async () => {
+    const handle = await app({});
+    const created = await handle(
+      send("/api/netcup-accounts", "POST", {
+        name: "Privat",
+        customerNumber: "12345",
+        apiKey: "abcd-efgh-9876",
+        apiPassword: "secret",
+        domains: ["example.org"],
+      }),
+    );
+    expect(created.status).toBe(201);
+    const view = await created.json();
+    expect(view.apiKey).toBe("••••9876");
+    expect(JSON.stringify(view)).not.toContain("secret");
+  });
+
+  it("says servers are not connected yet for real accounts", async () => {
+    const handle = await app({
+      NETCUP_CUSTOMER_NUMBER: "1",
+      NETCUP_API_KEY: "k",
+      NETCUP_API_PASSWORD: "p",
+    });
+    expect(await (await handle(get("/api/servers/default"))).json()).toEqual({
+      available: false,
+      servers: [],
+    });
+  });
+});

@@ -1,0 +1,52 @@
+name: CI
+
+# Formatting, types, tests, build and the container image (built, not pushed). Public repository:
+# the runners cost nothing. A new push cancels the run before it. Docs alone skip the checks.
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**", ".github/labels.yml"]
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".github/labels.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Format, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build --build-arg VERSION=ci -t netcup-ccp:ci .
+      - name: Start with demo data and ask it
+        run: |
+          docker run -d --rm --name ccp --read-only -p 8080:8080 -e NETCUP_DEMO=true netcup-ccp:ci
+          for i in $(seq 1 20); do curl -fs http://localhost:8080/health && break; sleep 1; done
+          curl -fs http://localhost:8080/api/dns/demo-private/example.org | grep -q '"dnssec":true'
+          curl -fs http://localhost:8080/workbench | grep -q '<div id="root">'
+          docker stop ccp

@@ -1,3 +1,83 @@
 # netcup-ccp
 
-Your own panel for netcup in a Docker container, built on [basis-app](https://github.com/motom001/basis-app).
+Your own panel for netcup, in one Docker container: DNS zones and records, servers and several customer accounts, through netcup's official APIs. Built on [basis-app](https://github.com/motom001/basis-app), so it looks and behaves like the other apps of the family.
+
+**English** · [Deutsch](README.de.md)
+
+![The panel with demo data: DNS zone with its records](docs/screenshots/dns.png)
+
+> **Status:** first MVP. DNS is read-only for now, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
+
+## Try it with made-up data
+
+```sh
+docker run --rm -p 8080:8080 -e NETCUP_DEMO=true ghcr.io/motom001/netcup-ccp:next
+```
+
+Open http://localhost:8080. Two made-up customer accounts appear; switch between them at the top right.
+
+## Run it with your accounts
+
+API key and API password are created in the netcup CCP under _Master data → API_.
+
+```sh
+docker run -d --name netcup-ccp -p 127.0.0.1:8080:8080 --read-only \
+  -e ADMIN_PASSWORD_FILE=/run/secrets/admin_password \
+  -e NETCUP_CUSTOMER_NUMBER=10001 \
+  -e NETCUP_API_KEY_FILE=/run/secrets/api_key \
+  -e NETCUP_API_PASSWORD_FILE=/run/secrets/api_password \
+  -e NETCUP_DOMAINS=example.org,example.net \
+  -v "$PWD/secrets:/run/secrets:ro" \
+  ghcr.io/motom001/netcup-ccp:next
+```
+
+For several accounts and docker compose see [compose.example.yml](compose.example.yml).
+
+## Settings
+
+Every secret may also come from a file: add `_FILE` to its name and give the path.
+
+| Variable                                | Meaning                                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `PORT`                                  | default `8080`                                                                                       |
+| `ADMIN_PASSWORD`                        | sign-in for the panel; without it the panel is open (the overview warns)                             |
+| `DATA_DIR`                              | where accounts and domains set up in the panel are kept; without it the container is ephemeral       |
+| `NETCUP_DEMO`                           | `true` adds two made-up accounts                                                                     |
+| `NETCUP_CUSTOMER_NUMBER`                | one customer account                                                                                 |
+| `NETCUP_API_KEY`, `NETCUP_API_PASSWORD` | its CCP API keys                                                                                     |
+| `NETCUP_DOMAINS`                        | its domains, comma-separated (netcup lists domains only for resellers)                               |
+| `NETCUP_NAME`                           | name in the account switcher                                                                         |
+| `NETCUP_ACCOUNTS`                       | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
+
+Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
+
+## Screens
+
+| Overview                                   | Customer accounts                                   |
+| ------------------------------------------ | --------------------------------------------------- |
+| ![Overview](docs/screenshots/overview.png) | ![Customer accounts](docs/screenshots/accounts.png) |
+
+| Servers (demo)                           | Phone                                               |
+| ---------------------------------------- | --------------------------------------------------- |
+| ![Servers](docs/screenshots/servers.png) | ![DNS on the phone](docs/screenshots/phone-dns.png) |
+
+## What comes next
+
+1. Change DNS records, with a preview before anything is sent to netcup.
+2. Servers through the SCP REST API (sign-in by device flow, refresh token).
+3. Sign-in through `@basis-app/server` once it is on npm.
+
+Decisions and open questions: [ADR 0001](docs/adr/0001-architecture.md).
+
+## Develop
+
+```sh
+npm install
+npm run dev:server   # API with demo data on :8080
+npm run dev          # browser part with hot reload on :5173
+npm run check        # format, types, tests, build
+```
+
+## Licence
+
+[Apache-2.0](LICENSE). netcup is a trademark of netcup GmbH; this project is not affiliated with it.

@@ -1,0 +1,46 @@
+# Example for docker compose. Copy to compose.yml, put your secrets into the files below
+# (never into this file), then: docker compose up -d
+services:
+  netcup-ccp:
+    image: ghcr.io/motom001/netcup-ccp:next
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    environment:
+      ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      NETCUP_ACCOUNTS: private,family
+      NETCUP_PRIVATE_NAME: Privat
+      NETCUP_PRIVATE_CUSTOMER_NUMBER: "10001"
+      NETCUP_PRIVATE_API_KEY_FILE: /run/secrets/private_api_key
+      NETCUP_PRIVATE_API_PASSWORD_FILE: /run/secrets/private_api_password
+      NETCUP_PRIVATE_DOMAINS: example.org,example.net
+      NETCUP_FAMILY_NAME: Familie
+      NETCUP_FAMILY_CUSTOMER_NUMBER: "10002"
+      NETCUP_FAMILY_API_KEY_FILE: /run/secrets/family_api_key
+      NETCUP_FAMILY_API_PASSWORD_FILE: /run/secrets/family_api_password
+      # Keep what you set up in the panel (leave out for an ephemeral container):
+      # DATA_DIR: /data
+    # volumes:
+    #   - netcup-ccp-data:/data
+    secrets:
+      - admin_password
+      - private_api_key
+      - private_api_password
+      - family_api_key
+      - family_api_password
+
+secrets:
+  admin_password:
+    file: ./secrets/admin_password
+  private_api_key:
+    file: ./secrets/private_api_key
+  private_api_password:
+    file: ./secrets/private_api_password
+  family_api_key:
+    file: ./secrets/family_api_key
+  family_api_password:
+    file: ./secrets/family_api_password
+
+# volumes:
+#   netcup-ccp-data:

@@ -1,0 +1,56 @@
+name: Image
+
+# Publishes the container image to the GitHub Container Registry (free for public repositories):
+#   every push to main  → ghcr.io/motom001/netcup-ccp:next (and :sha-<commit>)
+#   a tag v1.2.3        → :1.2.3 and :latest
+# For amd64 and arm64 (NAS, Raspberry Pi). Only GitHub's own token, no other secrets.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**/*.md", "docs/**", ".github/labels.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Emulation for arm64
+        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Build and push
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          if [[ "$REF" == refs/tags/v* ]]; then
+            version="${REF#refs/tags/v}"
+            tags="-t $image:$version -t $image:latest"
+          else
+            version="$(node -p "require('./package.json').version")-next.${SHA:0:7}"
+            tags="-t $image:next -t $image:sha-${SHA:0:7}"
+          fi
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$version" \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.revision="$SHA" \
+            --label org.opencontainers.image.licenses=Apache-2.0 \
+            $tags --push .
