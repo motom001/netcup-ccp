@@ -120,6 +120,41 @@ describe("the panel's API", () => {
     expect(stale.status).toBe(409);
   });
 
+  it("follows a demo change from netcup to the public resolvers", async () => {
+    let now = 1_800_000_000_000;
+    const clock = () => now;
+    const config = readConfig({ NETCUP_DEMO: "true" });
+    const accounts = await Accounts.open({ env: [], demo: true, dataDir: null, clock });
+    const handle = createApp({ config, accounts, signIn: new SignIn(null), version: "0", clock });
+    const path = "/api/dns/demo-family/example.com";
+    const zone = await (await handle(get(path))).json();
+    const before = await (await handle(get(`${path}/status`))).json();
+    expect(before.changedAt).toBeNull();
+    expect(before.nameservers).toHaveLength(3);
+    expect(before.sets.every((s: { stage: string }) => s.stage === "global")).toBe(true);
+
+    const wanted = [
+      ...zone.records,
+      { hostname: "shop", type: "A", priority: "", destination: "198.51.100.41" },
+    ];
+    const preview = await (
+      await handle(send(`${path}/preview`, "POST", { records: wanted }))
+    ).json();
+    await handle(send(`${path}/apply`, "POST", { records: wanted, basis: preview.basis }));
+
+    const stageOfShop = async () => {
+      const status = await (await handle(get(`${path}/status`))).json();
+      expect(status.sets[0].hostname).toBe("shop");
+      expect(status.sets[0].changed).toBe(true);
+      return status.sets[0].stage;
+    };
+    expect(await stageOfShop()).toBe("saved");
+    now += 11_000;
+    expect(await stageOfShop()).toBe("nameservers");
+    now += 60_000;
+    expect(await stageOfShop()).toBe("global");
+  });
+
   it("refuses invalid records on apply", async () => {
     const handle = await app({ NETCUP_DEMO: "true" });
     const path = "/api/dns/demo-family/example.com";

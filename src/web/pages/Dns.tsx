@@ -11,6 +11,7 @@ import {
 } from "@basis-app/ui";
 import { useState } from "react";
 import { RecordsEditor } from "./RecordsEditor.tsx";
+import { PublishStatus } from "./PublishStatus.tsx";
 import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
 import type { AccountView, ZoneAnswer } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
@@ -67,6 +68,7 @@ export function ZonePage({
   const { narrow } = useWorkbench();
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [sentAt, setSentAt] = useState<number | null>(null);
   const base = `/api/dns/${encodeURIComponent(account.id)}/${encodeURIComponent(domain)}`;
   const zone = useLoad(`zone:${account.id}:${domain}`, () =>
     api<ZoneAnswer>(`/api/dns/${encodeURIComponent(account.id)}/${encodeURIComponent(domain)}`),
@@ -109,6 +111,7 @@ export function ZonePage({
               onDone={(answer) => {
                 setEditing(false);
                 setSaved(texts.t("ccp.dns.saved", { serial: answer.zone.serial }));
+                setSentAt(Date.now());
                 void zone.reload();
               }}
             />
@@ -160,6 +163,7 @@ export function ZonePage({
                   </table>
                 </div>
               )}
+              <PublishStatus texts={texts} base={base} watchSince={sentAt} />
             </>
           )}
         </>

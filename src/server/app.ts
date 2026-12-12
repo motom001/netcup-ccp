@@ -10,13 +10,23 @@ import type {
   AccountInput,
   ContainerView,
   DnsPreview,
+  ZoneStatus,
   ServersAnswer,
   SessionView,
   ZoneAnswer,
 } from "../shared/types.ts";
 import { Accounts, DOMAIN, InputError, viewOf } from "./accounts.ts";
-import { changesOf, fingerprint, recordProblem, type RecordInput } from "../shared/dns.ts";
-import type { DnsProvider } from "./netcup/dns.ts";
+import {
+  changesOf,
+  fingerprint,
+  normalise,
+  recordProblem,
+  type RecordInput,
+} from "../shared/dns.ts";
+import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
+import { DemoLookup } from "./dnscheck/demo.ts";
+import { NodeLookup, type Lookup } from "./dnscheck/lookup.ts";
+import { DEFAULT_RESOLVERS, zoneStatus, type LastChange } from "./dnscheck/status.ts";
 import type { Config } from "./config.ts";
 import { CcpError } from "./netcup/ccp.ts";
 import type { SignIn } from "./signin.ts";
@@ -99,7 +109,18 @@ export function createApp(options: {
   readonly version: string;
   /** DATA_DIR is set but cannot be used; the panel runs ephemeral. */
   readonly storageProblem?: StorageProblem | null;
+  /** How DNS servers are asked for the DNS status; default plain DNS. */
+  readonly lookup?: Lookup;
+  readonly clock?: () => number;
 }): Handler {
+  const lookup = options.lookup ?? new NodeLookup();
+  const clock = options.clock ?? Date.now;
+  const resolvers = options.config.resolvers ?? DEFAULT_RESOLVERS;
+  /** The last change sent per account and zone, for the DNS status (in memory). */
+  const lastChanges = new Map<
+    string,
+    LastChange & { readonly deleted: readonly { hostname: string; type: string }[] }
+  >();
   const { config, accounts, signIn, version } = options;
   const storageProblem = options.storageProblem ?? null;
   const areas = createAreaList({ groups: [...GROUPS], areas: [...AREAS] });
@@ -301,6 +322,24 @@ export function createApp(options: {
           const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
           return json({ zone, records } satisfies ZoneAnswer);
         }
+        if (parts.length === 4 && method === "GET" && parts[3] === "status") {
+          const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
+          const last = lastChanges.get(`${account.id}/${domain}`) ?? null;
+          const demo = dns instanceof DemoDns ? dns : null;
+          const status = await zoneStatus({
+            lookup: demo
+              ? new DemoLookup((d) => (demo.versionAt(d, 0) ? demo : null), clock)
+              : lookup,
+            domain,
+            zone,
+            records,
+            resolvers,
+            last,
+            deleted: last?.deleted ?? [],
+            clock,
+          });
+          return json(status satisfies ZoneStatus);
+        }
         if (parts.length === 4 && method === "POST" && parts[3] === "preview") {
           const { records } = await body<{ records?: unknown }>(request);
           const plan = await planOf(dns, domain, records);
@@ -318,6 +357,23 @@ export function createApp(options: {
           if (plan.changes.length === 0) throw new InputError("dns.error.nothing");
           console.log(`DNS ${account.id} ${domain}: ${plan.changes.map((c) => c.kind).join(", ")}`);
           const after = await dns.update(domain, plan.changes);
+          const setKey = (r: { hostname: string; type: string }) =>
+            `${r.hostname.toLowerCase()} ${r.type.toUpperCase()}`;
+          lastChanges.set(`${account.id}/${domain}`, {
+            at: clock(),
+            touched: new Set(
+              plan.changes.flatMap((c) =>
+                c.kind === "change"
+                  ? [setKey(c.before), setKey(normalise(c.after))]
+                  : c.kind === "add"
+                    ? [setKey(normalise(c.after))]
+                    : [setKey(c.before)],
+              ),
+            ),
+            deleted: plan.changes.flatMap((c) =>
+              c.kind === "delete" ? [{ hostname: c.before.hostname, type: c.before.type }] : [],
+            ),
+          });
           return json({ zone: await dns.zone(domain), records: after } satisfies ZoneAnswer);
         }
         break;

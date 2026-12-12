@@ -8,6 +8,8 @@
  *                           nothing is written and the container stays ephemeral
  *   ADMIN_PASSWORD          sign-in for the panel (one admin); without it the panel is open
  *   NETCUP_DEMO             "true" adds two made-up accounts with made-up data
+ *   DNS_RESOLVERS           public resolvers the DNS status asks, "Name=address,…" (default Google,
+ *                           Cloudflare, Quad9, OpenDNS)
  *
  * One customer account:
  *   NETCUP_CUSTOMER_NUMBER, NETCUP_API_KEY, NETCUP_API_PASSWORD, NETCUP_DOMAINS, NETCUP_NAME,
@@ -35,6 +37,8 @@ export interface Config {
   readonly adminPassword: string | null;
   readonly demo: boolean;
   readonly accounts: readonly EnvAccount[];
+  /** `null` = the default resolvers. */
+  readonly resolvers: readonly { readonly name: string; readonly address: string }[] | null;
   /** Problems found while reading the environment, shown on the overview and in the log. */
   readonly problems: readonly string[];
 }
@@ -119,7 +123,18 @@ export function readConfig(env: Env = process.env): Config {
     problems.push(`ADMIN_PASSWORD_FILE: ${(error as Error).message}`);
   }
 
+  let resolvers: { name: string; address: string }[] | null = null;
+  if (env.DNS_RESOLVERS?.trim()) {
+    resolvers = [];
+    for (const part of env.DNS_RESOLVERS.split(/[,;\s]+/u).filter(Boolean)) {
+      const [name, address] = part.includes("=") ? part.split("=", 2) : [part, part];
+      if (name && address && /^[0-9a-f.:]+$/iu.test(address)) resolvers.push({ name, address });
+      else problems.push(`DNS_RESOLVERS: "${part}" is not "Name=address".`);
+    }
+  }
+
   return {
+    resolvers,
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8080,
     host: env.HOST?.trim() || "0.0.0.0",
     dataDir: env.DATA_DIR?.trim() || null,

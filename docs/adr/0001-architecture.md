@@ -58,6 +58,10 @@ The image starts as root only for a moment (`deploy/entry.sh`, the same behaviou
 
 This start logic is the same in Ablago and here; once a third app needs it, it belongs into basis-app (for example a shared base image or an entry script in a package).
 
+### 9. DNS status by asking the servers directly
+
+netcup's API tells only whether a record is saved (and its state); it says nothing about the name servers or caches. So the panel finds the zone's name servers (NS through the system resolver), asks each of them directly for its SOA serial and for every record set, and asks a few public resolvers (default Google, Cloudflare, Quad9, OpenDNS; `DNS_RESOLVERS` changes them). A set's stage is the first that is not reached: queued → saved → name servers → worldwide. The last change sent from the panel is kept in memory per account and zone, so the changed sets come first and "seen everywhere at the latest" is the sent time plus the zone's TTL. Plain DNS over port 53 through Node's resolver: no extra package, no DNS-over-HTTPS service that would learn the domains. The demo accounts answer from the demo zone's history with a few seconds' lag per server, so the stages can be watched without the internet.
+
 ## Open questions
 
 - **SCP tokens in an ephemeral container:** if the refresh token rotates on use, a token passed by environment goes stale after the first refresh unless the new one is kept. Options: keep it in `DATA_DIR`, or run the device flow at every start. To be decided with the SCP step.

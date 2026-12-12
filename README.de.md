@@ -6,7 +6,7 @@ Dein eigenes Panel für netcup in einem Docker-Container: DNS-Zonen und -Einträ
 
 ![Das Panel mit Demo-Daten: DNS-Zone mit ihren Einträgen](docs/screenshots/dns.png)
 
-> **Stand:** erstes MVP. DNS-Einträge lassen sich mit Vorschau ändern, Server zeigen nur Demo-Daten, die Anmeldung ist eine Übergangslösung, bis `@basis-app/server` auf npm ist. Kein Angebot von netcup.
+> **Stand:** erstes MVP. DNS-Einträge lassen sich mit Vorschau ändern und bis zur weltweiten Sichtbarkeit verfolgen, Server zeigen nur Demo-Daten, die Anmeldung ist eine Übergangslösung, bis `@basis-app/server` auf npm ist. Kein Angebot von netcup.
 
 ## Mit erfundenen Daten ausprobieren
 
@@ -55,6 +55,7 @@ Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen u
 | `NETCUP_DOMAINS`                        | seine Domains, durch Komma getrennt (netcup listet Domains nur für Reseller)                                        |
 | `NETCUP_NAME`                           | Name im Kontowechsler                                                                                               |
 | `NETCUP_ACCOUNTS`                       | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                  |
+| `DNS_RESOLVERS`                         | öffentliche Resolver, die der DNS-Status fragt, `Name=Adresse,…` (Standard Google, Cloudflare, Quad9, OpenDNS)      |
 
 Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich ergänzen). Im Panel angelegte Konten liegen in `DATA_DIR/accounts.json` (Rechte 0600), ohne `DATA_DIR` nur bis zum nächsten Neustart. Schlüssel gehen nie zurück an den Browser.
 
@@ -63,6 +64,14 @@ Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich erg�
 „Einträge bearbeiten“ macht aus der Tabelle ein Formular. „Vorschau“ lässt den Server die Liste mit den Einträgen vergleichen, die gerade bei netcup liegen, und zeigt jede Änderung (neu, geändert, gelöscht); erst „An netcup senden“ schickt sie ab, in einem Aufruf von `updateDnsRecords`. Hat sich die Zone bei netcup seit der Vorschau geändert, geht nichts raus und das Panel bittet ums Neuladen. Einträge werden vorher geprüft (A braucht IPv4, AAAA IPv6, MX und SRV eine Priorität, kein CNAME auf `@` …).
 
 ![Vorschau von DNS-Änderungen](docs/screenshots/dns-preview.png)
+
+### Wo eine Änderung schon angekommen ist
+
+Unter den Einträgen zeigt „Veröffentlichung“ für jede Eintragsgruppe, wie weit sie ist: **in der Warteschlange** (netcup hat sie, markiert sie aber noch nicht als aktiv), **bei netcup gespeichert**, **auf den netcup-Nameservern** (jeder Nameserver der Zone antwortet so, direkt gefragt; ihre SOA-Seriennummern stehen neben der von netcup) und **weltweit sichtbar** (auch die öffentlichen Resolver antworten so). Nach einer Änderung stehen die geänderten Gruppen oben, und das Panel prüft alle fünf Sekunden neu, bis sie weltweit sichtbar sind; es sagt auch, wann Caches sie spätestens haben (Sendezeit plus TTL der Zone). Mit der Maus über einem Punkt siehst du, was ein Server geantwortet hat.
+
+Die Prüfung fragt DNS-Server direkt, der Container braucht also ausgehendes DNS (UDP und TCP Port 53). Andere Typen als A, AAAA, CNAME, MX, TXT, NS, SRV und CAA stehen als „nicht geprüft“ da. Wildcards werden mit einem erfundenen Namen darunter geprüft.
+
+![Veröffentlichungsstatus einer DNS-Änderung (Demo)](docs/screenshots/dns-status.png)
 
 ## Ansichten
 

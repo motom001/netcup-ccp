@@ -286,3 +286,19 @@ body {
 .ccp-change del {
   color: var(--ba-bad);
 }
+
+.ccp-status {
+  display: grid;
+  gap: 10px;
+}
+
+.ccp-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.ccp-expected {
+  min-width: 12em;
+}
