@@ -203,6 +203,7 @@ describe("netcup's REST API", () => {
           apiPassword: null,
           domains: ["example.com"],
           scpRefreshToken: null,
+          sites: [],
         },
       ],
       demo: false,

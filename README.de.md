@@ -48,21 +48,23 @@ Binde einen Ordner unter `/data` ein (`-v /volume1/docker/netcup-ccp:/data`); da
 
 Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen und den Pfad angeben.
 
-| Variable                                       | Bedeutung                                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                                         | Standard `8080`                                                                                                     |
-| `ADMIN_PASSWORD`                               | Anmeldung am Panel; ohne ist das Panel offen (die Übersicht warnt)                                                  |
-| `PUID`, `PGID`                                 | Benutzer und Gruppe, als die das Panel läuft; ohne sie der Besitzer des eingebundenen Datenordners, sonst 1000:1000 |
-| `DATA_DIR`                                     | wo im Panel angelegte Konten und Domains liegen; ohne ist der Container flüchtig                                    |
-| `NETCUP_DEMO`                                  | `true` fügt zwei erfundene Konten hinzu                                                                             |
-| `NETCUP_API_KEY`                               | ein Kundenkonto: sein Key der REST-API (64 Zeichen)                                                                 |
-| `NETCUP_CUSTOMER_NUMBER`                       | seine Kundennummer (nur Legacy-API)                                                                                 |
-| `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | seine Legacy-API-Schlüssel; ein kürzerer `NETCUP_API_KEY` neben `NETCUP_API_PASSWORD` gilt als Legacy-Key           |
-| `NETCUP_DOMAINS`                               | weitere Domains, durch Komma getrennt (die REST-API listet die Domains des Kontos selbst)                           |
-| `NETCUP_NAME`                                  | Name im Kontowechsler                                                                                               |
-| `NETCUP_SCP_REFRESH_TOKEN`                     | ein SCP-Offline-Token statt Verbinden im Panel (neuere, die das Panel bekommt, behält es)                           |
-| `NETCUP_ACCOUNTS`                              | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                  |
-| `DNS_RESOLVERS`                                | öffentliche Resolver, die der DNS-Status fragt, `Name=Adresse,…` (Standard Google, Cloudflare, Quad9, OpenDNS)      |
+| Variable                                       | Bedeutung                                                                                                                    |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                         | Standard `8080`                                                                                                              |
+| `ADMIN_PASSWORD`                               | Anmeldung am Panel; ohne ist das Panel offen (die Übersicht warnt)                                                           |
+| `PUID`, `PGID`                                 | Benutzer und Gruppe, als die das Panel läuft; ohne sie der Besitzer des eingebundenen Datenordners, sonst 1000:1000          |
+| `DATA_DIR`                                     | wo im Panel angelegte Konten und Domains liegen; ohne ist der Container flüchtig                                             |
+| `NETCUP_DEMO`                                  | `true` fügt zwei erfundene Konten hinzu                                                                                      |
+| `NETCUP_API_KEY`                               | ein Kundenkonto: sein Key der REST-API (64 Zeichen)                                                                          |
+| `NETCUP_CUSTOMER_NUMBER`                       | seine Kundennummer (nur Legacy-API)                                                                                          |
+| `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | seine Legacy-API-Schlüssel; ein kürzerer `NETCUP_API_KEY` neben `NETCUP_API_PASSWORD` gilt als Legacy-Key                    |
+| `NETCUP_DOMAINS`                               | weitere Domains, durch Komma getrennt (die REST-API listet die Domains des Kontos selbst)                                    |
+| `NETCUP_NAME`                                  | Name im Kontowechsler                                                                                                        |
+| `NETCUP_SCP_REFRESH_TOKEN`                     | ein SCP-Offline-Token statt Verbinden im Panel (neuere, die das Panel bekommt, behält es)                                    |
+| `NETCUP_ACCOUNTS`                              | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                           |
+| `DNS_RESOLVERS`                                | öffentliche Resolver, die der DNS-Status fragt, `Name=Adresse,…` (Standard Google, Cloudflare, Quad9, OpenDNS)               |
+| `NETCUP_SITES`                                 | zu überwachende Websites, mit Komma getrennt (`https://`, wenn kein Schema dasteht); im Panel lassen sich weitere hinzufügen |
+| `SITE_CHECK_MINUTES`                           | Minuten zwischen den Website-Prüfungen, Standard `15`; `0` prüft nur auf Anforderung                                         |
 
 Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich ergänzen). Im Panel angelegte Konten liegen in `DATA_DIR/accounts.json` (Rechte 0600), ohne `DATA_DIR` nur bis zum nächsten Neustart. Schlüssel gehen nie zurück an den Browser.
 
@@ -101,6 +103,12 @@ Darunter fragt der „E-Mail-Check“ den ersten öffentlichen Resolver, wie fre
 Die Server kommen aus netcups Server Control Panel (SCP-REST-API). Es hat eine eigene Anmeldung: Auf der Seite des Kundenkontos öffnet „Mit dem Server Control Panel verbinden“ die Anmeldeseite von netcup mit einem Code. Du meldest dich dort mit deiner Kundennummer an und bestätigst, und das Panel bekommt ein Offline-Token, nie dein Passwort. Die Serverliste zeigt dann Zustand, Laufzeit, IP-Adressen, Kerne, Arbeitsspeicher und Speicher jedes Servers. Starten, Herunterfahren (ACPI), Neu starten (hart) und Ausschalten (hart) fragen vorher nach und verfolgen netcups Task, bis er fertig ist.
 
 Das Token bleibt gültig, solange es mindestens alle 30 Tage genutzt wird; das Panel nutzt es einmal am Tag. netcup kann bei jeder Nutzung ein neues ausgeben: Das Panel behält das neueste in `DATA_DIR/accounts.json`, ohne `DATA_DIR` nur im Speicher (dann nach einem Neustart neu verbinden oder eins als `NETCUP_SCP_REFRESH_TOKEN` mitgeben). „Trennen“ beendet die Anmeldung auch bei netcup. Ist in den REST-API-Einstellungen des SCP eine IP-Freigabeliste gesetzt, muss die öffentliche Adresse des Containers darauf stehen.
+
+## Websites
+
+„Websites“ überwacht die Adressen, die du pro Kundenkonto einträgst (im Panel oder per `NETCUP_SITES`): je ein GET, ohne Weiterleitungen zu folgen, alle 15 Minuten im Hintergrund und beim Öffnen der Seite. Es zeigt Statuscode und Antwortzeit, Ablaufdatum, Resttage und Aussteller des Zertifikats und seit wann eine Website so ist, wie sie ist. Eine Website, die nicht antwortet, mit 5xx antwortet oder ein abgelaufenes oder nicht vertrauenswürdiges Zertifikat hat (auch mit falschem Hostnamen), ist rot. Ein Zertifikat mit weniger als 14 Tagen Restlaufzeit, eine 4xx-Antwort oder reines http ist gelb. Rote Websites und bald ablaufende Zertifikate stehen auch in der Übersicht. „Domains übernehmen“ trägt `https://<domain>/` für jede Domain des Kontos ein. Die Ergebnisse liegen nur im Speicher.
+
+![Websites (Demo)](docs/screenshots/sites.png)
 
 ## Wie es weitergeht
 

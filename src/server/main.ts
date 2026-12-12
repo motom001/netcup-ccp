@@ -8,9 +8,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Accounts } from "./accounts.ts";
-import { createApp } from "./app.ts";
+import { createApp, siteOwnerOf } from "./app.ts";
 import { readConfig } from "./config.ts";
 import { SignIn } from "./signin.ts";
+import { DemoProbe } from "./sites/demo.ts";
+import { SiteMonitor } from "./sites/monitor.ts";
+import { NodeProbe } from "./sites/probe.ts";
 import { checkDataDir, describeProblem } from "./storage.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,7 +35,10 @@ const accounts = await Accounts.open({
   dataDir: storageProblem ? null : config.dataDir,
 });
 const signIn = new SignIn(config.adminPassword);
-const app = createApp({ config, accounts, signIn, version, storageProblem });
+const monitor = new SiteMonitor();
+const probe = new NodeProbe();
+const demoProbe = new DemoProbe();
+const app = createApp({ config, accounts, signIn, version, storageProblem, monitor, probe });
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -140,6 +146,23 @@ server.listen(config.port, config.host, () => {
 const keepAlive = () => void accounts.keepScpAlive();
 setTimeout(keepAlive, 60_000).unref();
 setInterval(keepAlive, 24 * 60 * 60_000).unref();
+
+// Websites: checked in the background, one account after the other.
+const watchSites = async () => {
+  for (const account of accounts.list()) {
+    const owner = siteOwnerOf(account, probe, demoProbe);
+    if (owner.sites.length === 0) continue;
+    await monitor
+      .check(owner)
+      .catch((error: unknown) =>
+        console.error(`Website check of ${account.id}: ${(error as Error).message}`),
+      );
+  }
+};
+if (config.siteCheckMinutes) {
+  setTimeout(() => void watchSites(), 5_000).unref();
+  setInterval(() => void watchSites(), config.siteCheckMinutes * 60_000).unref();
+}
 
 const stop = () => server.close(() => process.exit(0));
 process.on("SIGTERM", stop);
