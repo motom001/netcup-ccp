@@ -33,6 +33,10 @@ docker run -d --name netcup-ccp -p 127.0.0.1:8080:8080 --read-only \
 
 For several accounts and docker compose see [compose.example.yml](compose.example.yml).
 
+### Keeping data on a NAS (Synology and others)
+
+Mount a folder at `/data` (`-v /volume1/docker/netcup-ccp:/data`); the panel then keeps what you set up in it there, no `DATA_DIR` needed. You do not need to care about rights: the container starts as root only for a moment, runs the panel as the **owner of that folder** (or as `PUID`/`PGID` if you set them), takes over what root owns in it, and then drops root for good (as Ablago does). If the panel still cannot write there (read-only mount, network share with root squash, `--user` that does not fit), it does not crash: it starts ephemeral and the overview says why and what helps.
+
 ## Settings
 
 Every secret may also come from a file: add `_FILE` to its name and give the path.
@@ -41,6 +45,7 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `PORT`                                  | default `8080`                                                                                       |
 | `ADMIN_PASSWORD`                        | sign-in for the panel; without it the panel is open (the overview warns)                             |
+| `PUID`, `PGID`                          | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000  |
 | `DATA_DIR`                              | where accounts and domains set up in the panel are kept; without it the container is ephemeral       |
 | `NETCUP_DEMO`                           | `true` adds two made-up accounts                                                                     |
 | `NETCUP_CUSTOMER_NUMBER`                | one customer account                                                                                 |

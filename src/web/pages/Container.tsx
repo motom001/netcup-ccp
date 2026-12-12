@@ -38,7 +38,11 @@ export function ContainerPage({ texts }: { readonly texts: Texts }) {
             { label: texts.t("ccp.container.version"), value: view.data.version },
             {
               label: texts.t("ccp.container.data"),
-              value: view.data.dataDir ? (
+              value: view.data.dataDirProblem ? (
+                <Tag tone="bad" small dot>
+                  {view.data.dataDirProblem.dir}: {texts.t("ccp.container.dataProblem")}
+                </Tag>
+              ) : view.data.dataDir ? (
                 <code>{view.data.dataDir}</code>
               ) : (
                 <Tag tone="info" small>
