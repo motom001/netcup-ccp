@@ -50,6 +50,11 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
           rec("mail", "A", "192.0.2.25"),
           rec("@", "TXT", "v=spf1 mx -all"),
           rec("_dmarc", "TXT", "v=DMARC1; p=quarantine"),
+          rec(
+            "default._domainkey",
+            "TXT",
+            "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADmadeup",
+          ),
         ],
       },
       "example.net": {

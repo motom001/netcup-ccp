@@ -34,6 +34,16 @@ describe("the panel's API", () => {
     expect((await handle(get("/api/dns/demo-private/example.com"))).status).toBe(404);
   });
 
+  it("checks the mail records of a demo domain", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const mail = await (await handle(get("/api/dns/demo-private/example.org/mail"))).json();
+    expect(mail.resolver).toBe("8.8.8.8");
+    const tones = Object.fromEntries(
+      mail.findings.map((f: { check: string; tone: string }) => [f.check, f.tone]),
+    );
+    expect(tones).toEqual({ mx: "good", spf: "good", dkim: "good", dmarc: "good", dnssec: "good" });
+  });
+
   it("asks for the admin password when one is set", async () => {
     const handle = await app({ NETCUP_DEMO: "true", ADMIN_PASSWORD: "correct horse" });
     expect((await handle(get("/api/netcup-accounts"))).status).toBe(401);

@@ -215,3 +215,21 @@ export interface KeyCheckView {
   readonly ccp: boolean;
   readonly requests: number;
 }
+
+/** One finding of the mail check of a domain. */
+export interface MailFinding {
+  readonly check: "mx" | "spf" | "dkim" | "dmarc" | "dnssec";
+  readonly tone: "good" | "info" | "warn" | "bad" | "muted";
+  /** Text key of the finding. */
+  readonly key: string;
+  /** Records found (or, for DKIM without a key, the selectors tried). */
+  readonly values: readonly string[];
+  readonly count?: number;
+}
+
+export interface MailCheck {
+  readonly checkedAt: string;
+  /** The resolver asked. */
+  readonly resolver: string;
+  readonly findings: readonly MailFinding[];
+}
