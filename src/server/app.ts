@@ -12,6 +12,8 @@ import type {
   DnsPreview,
   ZoneStatus,
   KeyCheckView,
+  ServerAction,
+  TaskView,
   ServersAnswer,
   SessionView,
   ZoneAnswer,
@@ -31,6 +33,7 @@ import { DEFAULT_RESOLVERS, zoneStatus, type LastChange } from "./dnscheck/statu
 import type { Config } from "./config.ts";
 import { CcpError } from "./netcup/ccp.ts";
 import { RateLimited } from "./netcup/limit.ts";
+import { ScpError } from "./netcup/scp.ts";
 import type { SignIn } from "./signin.ts";
 import type { StorageProblem } from "./storage.ts";
 
@@ -92,6 +95,8 @@ function recordsFrom(value: unknown): RecordInput[] {
 }
 
 /** Compares what the browser wants with the records at netcup right now. */
+const SERVER_ACTIONS: readonly ServerAction[] = ["start", "shutdown", "poweroff", "reset"];
+
 /** netcup is asked for a zone in the DNS status at most this often. */
 const SEEN_MS = 20_000;
 
@@ -311,6 +316,15 @@ export function createApp(options: {
           await accounts.remove(parts[1]!);
           return new Response(null, { status: 204 });
         }
+        if (parts.length === 3 && parts[2] === "scp") {
+          const account = accountOr404(parts[1]!);
+          if (method === "POST") return json(await accounts.scpConnect(account));
+          if (method === "GET") return json(await accounts.scpConnectState(account));
+          if (method === "DELETE") {
+            await accounts.scpDisconnect(account);
+            return new Response(null, { status: 204 });
+          }
+        }
         if (parts.length === 3 && parts[2] === "check" && method === "POST") {
           const account = accountOr404(parts[1]!);
           if (account.demo)
@@ -402,12 +416,26 @@ export function createApp(options: {
         break;
       }
       case "servers": {
-        if (method !== "GET" || parts.length !== 2) break;
-        const account = accountOr404(parts[1]!);
-        const answer: ServersAnswer = account.demo
-          ? { available: true, servers: account.demo.servers }
-          : { available: false, servers: [] };
-        return json(answer);
+        const account = parts[1] ? accountOr404(parts[1]) : null;
+        if (!account) break;
+        if (parts.length === 2 && method === "GET") {
+          return json((await accounts.servers(account)) satisfies ServersAnswer);
+        }
+        // POST /api/servers/:account/:server/action {action}
+        if (parts.length === 4 && method === "POST" && parts[3] === "action") {
+          const { action } = await body<{ action?: unknown }>(request);
+          if (typeof action !== "string" || !SERVER_ACTIONS.includes(action as ServerAction)) {
+            throw new InputError("error.request");
+          }
+          console.log(`SCP ${account.id} server ${parts[2]}: ${action}`);
+          const task = await accounts.serverAction(account, parts[2]!, action as ServerAction);
+          return json({ task });
+        }
+        // GET /api/servers/:account/tasks/:uuid
+        if (parts.length === 4 && method === "GET" && parts[2] === "tasks") {
+          return json((await accounts.serverTask(account, parts[3]!)) satisfies TaskView);
+        }
+        break;
       }
       case "container": {
         if (method !== "GET" || parts.length !== 1) break;
@@ -452,6 +480,11 @@ export function createApp(options: {
           },
           429,
         );
+      }
+      if (error instanceof ScpError) {
+        const status =
+          error.key === "error.notFound" ? 404 : error.key === "scp.error.expired" ? 409 : 502;
+        return fail(status, error.key, error.message);
       }
       if (error instanceof CcpError) return fail(502, "error.netcup", error.message);
       console.error(error);

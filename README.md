@@ -58,6 +58,7 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 | `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | its legacy API keys; a shorter `NETCUP_API_KEY` next to `NETCUP_API_PASSWORD` counts as legacy key   |
 | `NETCUP_DOMAINS`                               | more domains, comma-separated (the REST API lists the account's domains itself)                      |
 | `NETCUP_NAME`                                  | name in the account switcher                                                                         |
+| `NETCUP_SCP_REFRESH_TOKEN`                     | an SCP offline token instead of connecting in the panel (the panel keeps newer ones it gets)         |
 | `NETCUP_ACCOUNTS`                              | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
 | `DNS_RESOLVERS`                                | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)  |
 
@@ -87,10 +88,16 @@ The check asks DNS servers directly, so the container needs outbound DNS (UDP an
 | ---------------------------------------- | --------------------------------------------------- |
 | ![Servers](docs/screenshots/servers.png) | ![DNS on the phone](docs/screenshots/phone-dns.png) |
 
+## Servers
+
+The servers come from netcup's Server Control Panel (SCP REST API). It has its own sign-in: on the customer account's page, "Connect to the Server Control Panel" opens netcup's sign-in page with a code, you sign in there with your customer number and confirm, and the panel receives an offline token, never your password. The server list then shows each server's state, uptime, IP addresses, cores, memory and disk. Start, shut down (ACPI), restart (hard) and power off (hard) each ask first and follow netcup's task until it is done.
+
+The token stays valid as long as it is used at least every 30 days; the panel uses it once a day. netcup may hand out a new one on each use: the panel keeps the newest in `DATA_DIR/accounts.json`, or in memory without `DATA_DIR` (then connect again after a restart, or pass one as `NETCUP_SCP_REFRESH_TOKEN`). "Disconnect" ends the sign-in at netcup too. If an IP allow list is set in the SCP's REST API settings, the container's public address must be on it.
+
 ## What comes next
 
-1. Servers through the SCP REST API (sign-in by device flow, refresh token).
-2. Sign-in through `@basis-app/server` once it is on npm.
+1. Sign-in through `@basis-app/server` once it is on npm.
+2. More of the SCP: snapshots, rescue system, reverse DNS, metrics.
 
 Decisions and open questions: [ADR 0001](docs/adr/0001-architecture.md).
 

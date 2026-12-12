@@ -60,6 +60,7 @@ Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen u
 | `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | seine Legacy-API-Schlüssel; ein kürzerer `NETCUP_API_KEY` neben `NETCUP_API_PASSWORD` gilt als Legacy-Key           |
 | `NETCUP_DOMAINS`                               | weitere Domains, durch Komma getrennt (die REST-API listet die Domains des Kontos selbst)                           |
 | `NETCUP_NAME`                                  | Name im Kontowechsler                                                                                               |
+| `NETCUP_SCP_REFRESH_TOKEN`                     | ein SCP-Offline-Token statt Verbinden im Panel (neuere, die das Panel bekommt, behält es)                           |
 | `NETCUP_ACCOUNTS`                              | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                  |
 | `DNS_RESOLVERS`                                | öffentliche Resolver, die der DNS-Status fragt, `Name=Adresse,…` (Standard Google, Cloudflare, Quad9, OpenDNS)      |
 
@@ -89,10 +90,16 @@ Die Prüfung fragt DNS-Server direkt, der Container braucht also ausgehendes DNS
 | --------------------------------------- | ---------------------------------------------------- |
 | ![Server](docs/screenshots/servers.png) | ![DNS auf dem Handy](docs/screenshots/phone-dns.png) |
 
+## Server
+
+Die Server kommen aus netcups Server Control Panel (SCP-REST-API). Es hat eine eigene Anmeldung: Auf der Seite des Kundenkontos öffnet „Mit dem Server Control Panel verbinden“ die Anmeldeseite von netcup mit einem Code. Du meldest dich dort mit deiner Kundennummer an und bestätigst, und das Panel bekommt ein Offline-Token, nie dein Passwort. Die Serverliste zeigt dann Zustand, Laufzeit, IP-Adressen, Kerne, Arbeitsspeicher und Speicher jedes Servers. Starten, Herunterfahren (ACPI), Neu starten (hart) und Ausschalten (hart) fragen vorher nach und verfolgen netcups Task, bis er fertig ist.
+
+Das Token bleibt gültig, solange es mindestens alle 30 Tage genutzt wird; das Panel nutzt es einmal am Tag. netcup kann bei jeder Nutzung ein neues ausgeben: Das Panel behält das neueste in `DATA_DIR/accounts.json`, ohne `DATA_DIR` nur im Speicher (dann nach einem Neustart neu verbinden oder eins als `NETCUP_SCP_REFRESH_TOKEN` mitgeben). „Trennen“ beendet die Anmeldung auch bei netcup. Ist in den REST-API-Einstellungen des SCP eine IP-Freigabeliste gesetzt, muss die öffentliche Adresse des Containers darauf stehen.
+
 ## Wie es weitergeht
 
-1. Server über die SCP-REST-API (Anmeldung per Device-Flow, Refresh-Token).
-2. Anmeldung über `@basis-app/server`, sobald es auf npm ist.
+1. Anmeldung über `@basis-app/server`, sobald es auf npm ist.
+2. Mehr aus dem SCP: Snapshots, Rettungssystem, Reverse-DNS, Messwerte.
 
 Entscheidungen und offene Fragen: [ADR 0001](docs/adr/0001-architecture.de.md).
 

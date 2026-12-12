@@ -119,13 +119,13 @@ function Shell({
   useEffect(() => {
     if (frame.loading) return;
     setCount("dns", domains.data?.domains.length ?? null);
-    setCount("servers", servers.data?.available ? servers.data.servers.length : null);
+    setCount("servers", servers.data?.connected ? servers.data.servers.length : null);
     setCount("netcup-accounts", accounts.data?.length ?? null);
   }, [frame.loading, domains.data, servers.data, accounts.data, setCount]);
 
   const accountsChanged = async (open?: string) => {
     await accounts.reload();
-    await Promise.all([domains.reload(), overview.reload()]);
+    await Promise.all([domains.reload(), servers.reload(), overview.reload()]);
     if (open !== undefined) navigate(open);
   };
 
@@ -142,13 +142,15 @@ function Shell({
         };
       case "servers":
         return {
-          list: <ServerList texts={texts} answer={servers} chosen={id} />,
-          ...(id && servers.data
+          list: <ServerList texts={texts} account={current} answer={servers} chosen={id} />,
+          ...(id && servers.data && current
             ? {
                 page: (
                   <ServerPage
                     texts={texts}
+                    account={current}
                     server={servers.data.servers.find((s) => s.id === id)}
+                    onChanged={servers.reload}
                   />
                 ),
               }

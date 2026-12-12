@@ -93,9 +93,13 @@ export interface ZoneAnswer {
 
 export interface ServerView {
   readonly id: string;
+  /** netcup's name, e.g. "v2202…". */
   readonly name: string;
   readonly nickname: string;
+  readonly hostname: string;
   readonly state: "running" | "stopped" | "unknown";
+  /** The SCP's own state, e.g. RUNNING, SHUTOFF, PAUSED, CRASHED. */
+  readonly stateRaw: string;
   readonly product: string;
   readonly location: string;
   readonly ipv4: readonly string[];
@@ -103,13 +107,40 @@ export interface ServerView {
   readonly cores: number;
   readonly memoryGiB: number;
   readonly diskGiB: number;
+  readonly uptimeSeconds: number | null;
+  readonly rescue: boolean;
+  readonly disabled: boolean;
+  /** netcup slows the network down (traffic limit reached). */
+  readonly throttled: boolean;
 }
 
 export interface ServersAnswer {
-  /** `false` = the SCP connection is not built yet for this account (only demo accounts have it). */
-  readonly available: boolean;
+  /** The account is connected to the SCP (or a demo account). */
+  readonly connected: boolean;
   readonly servers: readonly ServerView[];
 }
+
+export type ServerAction = "start" | "shutdown" | "poweroff" | "reset";
+
+/** A running change at the SCP. */
+export interface TaskView {
+  readonly uuid: string;
+  readonly state: string;
+  readonly done: boolean;
+  readonly failed: boolean;
+  readonly message: string | null;
+}
+
+/** The device sign-in at netcup for the SCP, as the browser follows it. */
+export type ScpConnectView =
+  | {
+      readonly state: "waiting";
+      readonly userCode: string;
+      readonly verificationUri: string;
+      readonly verificationUriComplete: string | null;
+      readonly expiresAt: string;
+    }
+  | { readonly state: "connected" | "expired" | "denied" | "none" };
 
 /** What `POST /api/dns/<account>/<domain>/preview` answers. */
 export interface DnsPreview {

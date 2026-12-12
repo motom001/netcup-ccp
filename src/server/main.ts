@@ -136,6 +136,11 @@ server.listen(config.port, config.host, () => {
   );
 });
 
+// SCP sign-ins run out after 30 days without use: use each once a minute after start, then daily.
+const keepAlive = () => void accounts.keepScpAlive();
+setTimeout(keepAlive, 60_000).unref();
+setInterval(keepAlive, 24 * 60 * 60_000).unref();
+
 const stop = () => server.close(() => process.exit(0));
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

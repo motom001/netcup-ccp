@@ -83,7 +83,7 @@ describe("the panel's API", () => {
       NETCUP_API_PASSWORD: "p",
     });
     expect(await (await handle(get("/api/servers/default"))).json()).toEqual({
-      available: false,
+      connected: false,
       servers: [],
     });
   });
@@ -153,6 +153,32 @@ describe("the panel's API", () => {
     expect(await stageOfShop()).toBe("nameservers");
     now += 60_000;
     expect(await stageOfShop()).toBe("global");
+  });
+
+  it("starts and stops demo servers through a task", async () => {
+    let now = 1_800_000_000_000;
+    const clock = () => now;
+    const config = readConfig({ NETCUP_DEMO: "true" });
+    const accounts = await Accounts.open({ env: [], demo: true, dataDir: null, clock });
+    const handle = createApp({ config, accounts, signIn: new SignIn(null), version: "0", clock });
+    const list = async () =>
+      (await (await handle(get("/api/servers/demo-private"))).json()).servers;
+    const test = (await list()).find((s: { nickname: string }) => s.nickname === "Testserver");
+    expect(test.state).toBe("stopped");
+
+    const bad = await handle(
+      send(`/api/servers/demo-private/${test.id}/action`, "POST", { action: "explode" }),
+    );
+    expect(bad.status).toBe(400);
+    const started = await (
+      await handle(send(`/api/servers/demo-private/${test.id}/action`, "POST", { action: "start" }))
+    ).json();
+    expect(started.task.done).toBe(false);
+    const task = () => handle(get(`/api/servers/demo-private/tasks/${started.task.uuid}`));
+    expect((await (await task()).json()).done).toBe(false);
+    now += 5_000;
+    expect((await (await task()).json()).state).toBe("FINISHED");
+    expect((await list()).find((s: { id: string }) => s.id === test.id).state).toBe("running");
   });
 
   it("refuses invalid records on apply", async () => {

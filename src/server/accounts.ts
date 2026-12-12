@@ -22,6 +22,9 @@ import { RateGuard } from "./netcup/limit.ts";
 import { RestClient, isRestKey } from "./netcup/rest.ts";
 import { DEMO_ACCOUNTS, type DemoAccount } from "./netcup/demo.ts";
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
+import { DemoScp } from "./netcup/demo-scp.ts";
+import { ScpClient, ScpDeviceFlow, type DeviceStart } from "./netcup/scp.ts";
+import type { ScpConnectView, ServerAction, ServerView, TaskView } from "../shared/types.ts";
 import type { RecordChange } from "../shared/dns.ts";
 import type { DnsRecord, DnsZone } from "../shared/types.ts";
 
@@ -42,6 +45,11 @@ interface Saved {
   readonly accounts: readonly StoredAccount[];
   /** Domains added in the panel to accounts from the environment, by account id. */
   readonly extraDomains: Readonly<Record<string, readonly string[]>>;
+  /**
+   * SCP refresh tokens by account id, from the sign-in in the panel or renewed by netcup; "" =
+   * disconnected in the panel (also over a token from the environment).
+   */
+  readonly scpTokens?: Readonly<Record<string, string>>;
 }
 
 export interface Account {
@@ -98,6 +106,9 @@ export class Accounts {
   private saved: Saved = { version: 1, accounts: [], extraDomains: {} };
   private clientSets = new Map<string, { key: string; clients: Clients }>();
   private demoDns = new Map<string, DemoDns>();
+  private demoScp = new Map<string, DemoScp>();
+  private scpClients = new Map<string, { token: string; client: ScpClient }>();
+  private devices = new Map<string, DeviceStart & { until: number; nextPoll: number }>();
   private writing: Promise<void> = Promise.resolve();
 
   private readonly env: readonly EnvAccount[];
@@ -141,6 +152,149 @@ export class Accounts {
     return accounts;
   }
 
+  /** The account's SCP token: the newest kept by the panel, else the one from the environment. */
+  private scpToken(id: string, fromEnv: string | null): string | null {
+    const kept = this.saved.scpTokens?.[id];
+    if (kept !== undefined) return kept === "" ? null : kept;
+    return fromEnv;
+  }
+
+  private async keepScpToken(id: string, token: string): Promise<void> {
+    if (this.saved.scpTokens?.[id] === token) return;
+    await this.save({ ...this.saved, scpTokens: { ...this.saved.scpTokens, [id]: token } });
+  }
+
+  /** The account's servers at the SCP: a client, the demo servers, or `null` when not connected. */
+  private scpOf(account: Account): ScpClient | DemoScp | null {
+    if (account.demo) {
+      let demo = this.demoScp.get(account.id);
+      if (!demo) {
+        demo = new DemoScp(account.demo.servers, this.clock);
+        this.demoScp.set(account.id, demo);
+      }
+      return demo;
+    }
+    const token = account.scpRefreshToken;
+    if (!token) return null;
+    const known = this.scpClients.get(account.id);
+    if (known?.token === token) return known.client;
+    const client = new ScpClient(token, {
+      ...(this.fetch ? { fetch: this.fetch } : {}),
+      clock: this.clock,
+      onToken: (next) => {
+        // The client already uses the new token; keep it for the next start.
+        this.scpClients.set(account.id, { token: next, client });
+        void this.keepScpToken(account.id, next).catch((error: unknown) =>
+          console.error(`SCP token of ${account.id} not kept: ${(error as Error).message}`),
+        );
+      },
+    });
+    this.scpClients.set(account.id, { token, client });
+    return client;
+  }
+
+  async servers(account: Account): Promise<{ connected: boolean; servers: ServerView[] }> {
+    const scp = this.scpOf(account);
+    if (!scp) return { connected: false, servers: [] };
+    return {
+      connected: true,
+      servers: scp instanceof DemoScp ? await scp.list() : await scp.servers(),
+    };
+  }
+
+  async serverAction(
+    account: Account,
+    serverId: string,
+    action: ServerAction,
+  ): Promise<TaskView | null> {
+    const scp = this.scpOf(account);
+    if (!scp) throw new InputError("scp.error.notConnected");
+    return scp.act(serverId, action);
+  }
+
+  async serverTask(account: Account, uuid: string): Promise<TaskView> {
+    const scp = this.scpOf(account);
+    if (!scp) throw new InputError("scp.error.notConnected");
+    return scp.task(uuid);
+  }
+
+  /** Starts the sign-in at netcup: a code for the person to confirm there. */
+  async scpConnect(account: Account): Promise<ScpConnectView> {
+    if (account.demo) throw new InputError("error.readOnly");
+    const start = await new ScpDeviceFlow(this.fetch ? { fetch: this.fetch } : {}).start();
+    const now = this.clock();
+    this.devices.set(account.id, {
+      ...start,
+      until: now + start.expiresIn * 1000,
+      nextPoll: now + start.interval * 1000,
+    });
+    return this.waiting(account.id) ?? { state: "expired" };
+  }
+
+  private waiting(id: string): ScpConnectView | null {
+    const d = this.devices.get(id);
+    if (!d) return null;
+    return {
+      state: "waiting",
+      userCode: d.userCode,
+      verificationUri: d.verificationUri,
+      verificationUriComplete: d.verificationUriComplete,
+      expiresAt: new Date(d.until).toISOString(),
+    };
+  }
+
+  /** Has the person confirmed the code? Asks netcup at most as often as it allows. */
+  async scpConnectState(account: Account): Promise<ScpConnectView> {
+    const d = this.devices.get(account.id);
+    if (!d) return { state: account.scpRefreshToken ? "connected" : "none" };
+    const now = this.clock();
+    if (now > d.until) {
+      this.devices.delete(account.id);
+      return { state: "expired" };
+    }
+    if (now < d.nextPoll) return this.waiting(account.id)!;
+    const answer = await new ScpDeviceFlow(this.fetch ? { fetch: this.fetch } : {}).poll(
+      d.deviceCode,
+    );
+    if (answer.state === "connected") {
+      this.devices.delete(account.id);
+      this.scpClients.delete(account.id);
+      await this.keepScpToken(account.id, answer.refreshToken);
+      return { state: "connected" };
+    }
+    if (answer.state === "expired" || answer.state === "denied") {
+      this.devices.delete(account.id);
+      return { state: answer.state };
+    }
+    const interval = answer.state === "slow-down" ? d.interval + 5 : d.interval;
+    this.devices.set(account.id, { ...d, interval, nextPoll: now + interval * 1000 });
+    return this.waiting(account.id)!;
+  }
+
+  /** Forgets the SCP sign-in and ends it at netcup. */
+  async scpDisconnect(account: Account): Promise<void> {
+    if (account.demo) throw new InputError("error.readOnly");
+    this.devices.delete(account.id);
+    this.scpClients.delete(account.id);
+    const token = account.scpRefreshToken;
+    await this.save({ ...this.saved, scpTokens: { ...this.saved.scpTokens, [account.id]: "" } });
+    if (token) await new ScpDeviceFlow(this.fetch ? { fetch: this.fetch } : {}).revoke(token);
+  }
+
+  /** Uses every SCP sign-in once, so none runs out after 30 days without use. */
+  async keepScpAlive(): Promise<void> {
+    for (const account of this.list()) {
+      if (account.demo || !account.scpRefreshToken) continue;
+      const scp = this.scpOf(account);
+      if (!(scp instanceof ScpClient)) continue;
+      await scp
+        .accessToken(true)
+        .catch((error: unknown) =>
+          console.error(`SCP sign-in of ${account.id}: ${(error as Error).message}`),
+        );
+    }
+  }
+
   get persistent(): boolean {
     return this.file !== null;
   }
@@ -156,7 +310,7 @@ export class Accounts {
         restApiKey: e.restApiKey,
         apiKey: e.apiKey,
         apiPassword: e.apiPassword,
-        scpRefreshToken: e.scpRefreshToken,
+        scpRefreshToken: this.scpToken(e.id, e.scpRefreshToken),
         fixedDomains: e.domains,
         domains: extra.filter((d) => !e.domains.includes(d)),
         demo: null,
@@ -166,7 +320,7 @@ export class Accounts {
       ...s,
       restApiKey: s.restApiKey ?? null,
       source: "stored",
-      scpRefreshToken: null,
+      scpRefreshToken: this.scpToken(s.id, null),
       fixedDomains: [],
       demo: null,
     }));
