@@ -15,8 +15,15 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AccountInput, AccountSource, AccountView } from "../shared/types.ts";
-import { splitList, type EnvAccount } from "./config.ts";
+import type {
+  AccountInput,
+  AccountSource,
+  AccountView,
+  PleskInput,
+  PleskKind,
+} from "../shared/types.ts";
+import { splitList, type EnvAccount, type EnvPlesk } from "./config.ts";
+import { pleskUrl, type Plesk } from "./hosting.ts";
 import { MAX_SITES, siteUrl } from "./sites/url.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
 import { RateGuard } from "./netcup/limit.ts";
@@ -53,6 +60,14 @@ interface Saved {
   readonly scpTokens?: Readonly<Record<string, string>>;
   /** Websites watched, set in the panel, by account id. */
   readonly sites?: Readonly<Record<string, readonly string[]>>;
+  /** Plesk addresses and logins set in the panel, by account id and kind. */
+  readonly plesk?: Readonly<Record<string, Partial<Record<PleskKind, StoredPlesk>>>>;
+}
+
+interface StoredPlesk {
+  readonly url: string;
+  readonly user: string | null;
+  readonly password: string | null;
 }
 
 export interface Account {
@@ -71,6 +86,8 @@ export interface Account {
   readonly fixedSites: readonly string[];
   /** Websites added in the panel. */
   readonly sites: readonly string[];
+  /** The web hosting's Plesk for web and mail. */
+  readonly plesk: Readonly<Record<PleskKind, Plesk>>;
   readonly demo: DemoAccount | null;
 }
 
@@ -322,6 +339,7 @@ export class Accounts {
         domains: extra.filter((d) => !e.domains.includes(d)),
         fixedSites: e.sites,
         sites: this.sitesSet(e.id, e.sites),
+        plesk: this.pleskOf(e.id, e.plesk),
         demo: null,
       };
     });
@@ -333,6 +351,7 @@ export class Accounts {
       fixedDomains: [],
       fixedSites: [],
       sites: this.sitesSet(s.id, []),
+      plesk: this.pleskOf(s.id, {}),
       demo: null,
     }));
     const demo = this.demo
@@ -349,6 +368,7 @@ export class Accounts {
           domains: [],
           fixedSites: d.sites,
           sites: this.sitesSet(d.id, d.sites),
+          plesk: this.pleskOf(d.id, d.plesk),
           demo: d,
         }))
       : [];
@@ -372,6 +392,48 @@ export class Accounts {
     }
     if (sites.length + account.fixedSites.length > MAX_SITES) throw new InputError("error.sites");
     await this.save({ ...this.saved, sites: { ...this.saved.sites, [id]: sites } });
+    return this.get(id)!;
+  }
+
+  private pleskOf(
+    id: string,
+    fixed: Readonly<Partial<Record<PleskKind, EnvPlesk>>>,
+  ): Record<PleskKind, Plesk> {
+    const stored = this.saved.plesk?.[id] ?? {};
+    const one = (kind: PleskKind): Plesk => {
+      const env = fixed[kind];
+      if (env) return { ...env, fixed: true };
+      const own = stored[kind];
+      return own
+        ? { ...own, fixed: false }
+        : { url: null, user: null, password: null, fixed: false };
+    };
+    return { web: one("web"), mail: one("mail") };
+  }
+
+  /** Sets the address and login of a Plesk; empty address = forget it. */
+  async setPlesk(id: string, kind: PleskKind, input: PleskInput): Promise<Account> {
+    const account = this.get(id);
+    if (!account) throw new InputError("error.notFound");
+    const before = account.plesk[kind];
+    if (before.fixed) throw new InputError("error.readOnly");
+    const given = typeof input.url === "string" ? input.url.trim() : "";
+    const own = { ...this.saved.plesk?.[id] };
+    if (given === "") {
+      delete own[kind];
+    } else {
+      const url = pleskUrl(given);
+      if (!url) throw new InputError("error.pleskUrl");
+      const user = typeof input.user === "string" ? input.user.trim() : "";
+      const password = typeof input.password === "string" ? input.password : "";
+      if (user.length > 200 || password.length > 200) throw new InputError("error.secret");
+      own[kind] = {
+        url,
+        user: user || null,
+        password: input.forgetPassword ? null : password || before.password,
+      };
+    }
+    await this.save({ ...this.saved, plesk: { ...this.saved.plesk, [id]: own } });
     return this.get(id)!;
   }
 

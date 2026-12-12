@@ -13,6 +13,10 @@ export interface DemoAccount {
   readonly servers: readonly ServerView[];
   /** Websites watched (answered by the demo probe). */
   readonly sites: readonly string[];
+  /** Made-up Plesk addresses of the web hosting. */
+  readonly plesk: Readonly<
+    Partial<Record<"web" | "mail", { url: string; user: string | null; password: string | null }>>
+  >;
 }
 
 const zone = (name: string, dnssec: boolean): DnsZone => ({
@@ -65,6 +69,10 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
       },
     },
     sites: ["https://example.org/", "https://www.example.net/"],
+    plesk: {
+      web: { url: "https://web.example.net:8443/", user: "demo", password: "demo" },
+      mail: { url: "https://mail.example.net:8443/", user: null, password: null },
+    },
     servers: [
       {
         id: "100001",
@@ -122,5 +130,6 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     },
     servers: [],
     sites: ["https://example.com/", "https://shop.example.com/"],
+    plesk: {},
   },
 ];

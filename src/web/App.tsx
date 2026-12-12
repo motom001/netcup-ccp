@@ -26,6 +26,7 @@ import { ContainerPage } from "./pages/Container.tsx";
 import { DomainList, ZonePage } from "./pages/Dns.tsx";
 import { ServerList, ServerPage } from "./pages/Servers.tsx";
 import { SitesPage } from "./pages/Sites.tsx";
+import { HostingPage } from "./pages/Hosting.tsx";
 import { navigate, useAddress, useChosenAccount, useLoad } from "./state.ts";
 
 export function App({ texts }: { readonly texts: Texts }) {
@@ -168,6 +169,8 @@ function Shell({
             />
           ),
         };
+      case "hosting":
+        return { page: <HostingPage key={account ?? ""} texts={texts} account={current} /> };
       case "netcup-accounts":
         return {
           list: <AccountsList texts={texts} accounts={accounts} chosen={id} />,
