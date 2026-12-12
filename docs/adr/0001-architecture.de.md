@@ -52,6 +52,12 @@ Domain-Funktionen der CCP-API gibt es nur für Reseller, und es gibt keinen Aufr
 
 `NETCUP_DEMO=true` fügt zwei erfundene Kundenkonten mit Zonen und Servern hinzu (nur reservierte Namen und Dokumentationsadressen). Screenshots, Tests und CI nutzen sie.
 
+### 8. Rechte am Datenordner wie bei Ablago
+
+Das Image startet nur kurz als root (`deploy/entry.sh`, dasselbe Verhalten wie das Image von Ablago, motom001/dms #1354 und #1466): Es wählt den Benutzer (PUID/PGID, sonst den Besitzer des eingebundenen Datenordners, sonst 1000:1000, nie root), übernimmt, was im Ordner root gehört (mit PUID/PGID alles, was nicht ihnen gehört), und startet das Panel mit `setpriv --no-new-privs` als dieser Benutzer. Ein eingebundenes `/data` wird ohne `DATA_DIR` genutzt. `--user` geht weiterhin und ändert nichts. Kann das Panel trotzdem nicht schreiben, startet es flüchtig mit rotem Hinweis statt in einer Schleife abzustürzen.
+
+Diese Startlogik ist in Ablago und hier gleich; braucht sie eine dritte App, gehört sie nach basis-app (z. B. ein gemeinsames Basis-Image oder ein Einstiegs-Skript in einem Paket).
+
 ## Offene Fragen
 
 - **SCP-Tokens in einem flüchtigen Container:** Wenn das Refresh-Token bei Nutzung rotiert, veraltet ein per Umgebung übergebenes Token nach dem ersten Erneuern, wenn das neue nicht gespeichert wird. Möglich: in `DATA_DIR` behalten oder bei jedem Start den Device-Flow laufen lassen. Wird mit dem SCP-Schritt entschieden.

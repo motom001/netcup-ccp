@@ -11,6 +11,7 @@ import { Accounts } from "./accounts.ts";
 import { createApp } from "./app.ts";
 import { readConfig } from "./config.ts";
 import { SignIn } from "./signin.ts";
+import { checkDataDir, describeProblem } from "./storage.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -22,13 +23,16 @@ const version =
 const config = readConfig();
 for (const problem of config.problems) console.warn(`Configuration: ${problem}`);
 
+const storageProblem = config.dataDir ? await checkDataDir(config.dataDir) : null;
+if (storageProblem) for (const line of describeProblem(storageProblem)) console.error(line);
+
 const accounts = await Accounts.open({
   env: config.accounts,
   demo: config.demo,
-  dataDir: config.dataDir,
+  dataDir: storageProblem ? null : config.dataDir,
 });
 const signIn = new SignIn(config.adminPassword);
-const app = createApp({ config, accounts, signIn, version });
+const app = createApp({ config, accounts, signIn, version, storageProblem });
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -128,7 +132,7 @@ const server = createServer(async (req, res) => {
 server.listen(config.port, config.host, () => {
   console.log(`netcup-ccp ${version} on http://${config.host}:${config.port}`);
   console.log(
-    `Accounts: ${accounts.list().length} · data: ${config.dataDir ?? "none (ephemeral)"} · sign-in: ${signIn.required ? "on" : "OFF"}`,
+    `Accounts: ${accounts.list().length} · data: ${accounts.persistent ? config.dataDir : "none (ephemeral)"} · sign-in: ${signIn.required ? "on" : "OFF"}`,
   );
 });
 

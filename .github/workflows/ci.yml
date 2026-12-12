@@ -50,3 +50,20 @@ jobs:
           curl -fs http://localhost:8080/api/dns/demo-private/example.org | grep -q '"dnssec":true'
           curl -fs http://localhost:8080/workbench | grep -q '<div id="root">'
           docker stop ccp
+      - name: Data folder of a NAS user is used without extra settings
+        run: |
+          mkdir data && sudo chown 1026:100 data && sudo chmod 700 data
+          docker run -d --rm --name ccp --read-only -p 8080:8080 -v "$PWD/data:/data" netcup-ccp:ci
+          for i in $(seq 1 20); do curl -fs http://localhost:8080/health && break; sleep 1; done
+          curl -fs -X POST -H 'content-type: application/json' http://localhost:8080/api/netcup-accounts \
+            -d '{"name":"CI","customerNumber":"10001","apiKey":"k","apiPassword":"p","domains":[]}' >/dev/null
+          docker logs ccp
+          test "$(sudo stat -c %u:%g data/accounts.json)" = "1026:100"
+          docker stop ccp
+      - name: A read-only data folder does not crash the container
+        run: |
+          mkdir ro
+          docker run -d --rm --name ccp --read-only -p 8080:8080 -v "$PWD/ro:/data:ro" netcup-ccp:ci
+          for i in $(seq 1 20); do curl -fs http://localhost:8080/health && break; sleep 1; done
+          curl -fs http://localhost:8080/api/workbench/overview | grep -q '"container.data-dir"'
+          docker stop ccp

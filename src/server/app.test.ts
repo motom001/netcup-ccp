@@ -132,4 +132,23 @@ describe("the panel's API", () => {
     expect(applied.status).toBe(400);
     expect((await applied.json()).error).toBe("dns.error.invalid");
   });
+
+  it("shows a red notice when DATA_DIR cannot be used", async () => {
+    const config = readConfig({ DATA_DIR: "/data" });
+    const accounts = await Accounts.open({ env: [], demo: false, dataDir: null });
+    const handle = createApp({
+      config,
+      accounts,
+      signIn: new SignIn(null),
+      version: "0.0.0",
+      storageProblem: { dir: "/data", code: "EACCES", user: "1000:1000", owner: "1026:100" },
+    });
+    const overview = await (await handle(get("/api/workbench/overview"))).json();
+    const notice = overview.notices.find((n: { key: string }) => n.key === "container.data-dir");
+    expect(notice).toMatchObject({ level: "bad", text: { key: "ccp.notice.dataDir.owner" } });
+    expect(notice.text.values).toMatchObject({ puid: "1026", pgid: "100" });
+    const container = await (await handle(get("/api/container"))).json();
+    expect(container.dataDir).toBeNull();
+    expect(container.dataDirProblem.code).toBe("EACCES");
+  });
 });

@@ -33,21 +33,28 @@ docker run -d --name netcup-ccp -p 127.0.0.1:8080:8080 --read-only \
 
 Mehrere Konten und docker compose: siehe [compose.example.yml](compose.example.yml).
 
+### Daten auf einem NAS behalten (Synology und andere)
+
+Binde einen Ordner unter `/data` ein (`-v /volume1/docker/netcup-ccp:/data`); das Panel legt dann dort ab, was du in ihm einrichtest, `DATA_DIR` ist nicht nötig. Um Rechte musst du dich nicht kümmern: Der Container startet nur kurz als root, lässt das Panel als **Besitzer dieses Ordners** laufen (oder als `PUID`/`PGID`, wenn gesetzt), übernimmt, was darin root gehört, und gibt root dann endgültig ab (wie bei Ablago). Kann das Panel trotzdem nicht schreiben (schreibgeschützt eingebunden, Netzwerkfreigabe mit root_squash, unpassendes `--user`), stürzt es nicht ab: Es startet flüchtig, und die Übersicht sagt, warum und was hilft.
+
+![Hinweis bei nicht beschreibbarem Datenordner](docs/screenshots/data-dir-notice.png)
+
 ## Einstellungen
 
 Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen und den Pfad angeben.
 
-| Variable                                | Bedeutung                                                                                          |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `PORT`                                  | Standard `8080`                                                                                    |
-| `ADMIN_PASSWORD`                        | Anmeldung am Panel; ohne ist das Panel offen (die Übersicht warnt)                                 |
-| `DATA_DIR`                              | wo im Panel angelegte Konten und Domains liegen; ohne ist der Container flüchtig                   |
-| `NETCUP_DEMO`                           | `true` fügt zwei erfundene Konten hinzu                                                            |
-| `NETCUP_CUSTOMER_NUMBER`                | ein Kundenkonto                                                                                    |
-| `NETCUP_API_KEY`, `NETCUP_API_PASSWORD` | seine CCP-API-Schlüssel                                                                            |
-| `NETCUP_DOMAINS`                        | seine Domains, durch Komma getrennt (netcup listet Domains nur für Reseller)                       |
-| `NETCUP_NAME`                           | Name im Kontowechsler                                                                              |
-| `NETCUP_ACCOUNTS`                       | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
+| Variable                                | Bedeutung                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                  | Standard `8080`                                                                                                     |
+| `ADMIN_PASSWORD`                        | Anmeldung am Panel; ohne ist das Panel offen (die Übersicht warnt)                                                  |
+| `PUID`, `PGID`                          | Benutzer und Gruppe, als die das Panel läuft; ohne sie der Besitzer des eingebundenen Datenordners, sonst 1000:1000 |
+| `DATA_DIR`                              | wo im Panel angelegte Konten und Domains liegen; ohne ist der Container flüchtig                                    |
+| `NETCUP_DEMO`                           | `true` fügt zwei erfundene Konten hinzu                                                                             |
+| `NETCUP_CUSTOMER_NUMBER`                | ein Kundenkonto                                                                                                     |
+| `NETCUP_API_KEY`, `NETCUP_API_PASSWORD` | seine CCP-API-Schlüssel                                                                                             |
+| `NETCUP_DOMAINS`                        | seine Domains, durch Komma getrennt (netcup listet Domains nur für Reseller)                                        |
+| `NETCUP_NAME`                           | Name im Kontowechsler                                                                                               |
+| `NETCUP_ACCOUNTS`                       | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                  |
 
 Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich ergänzen). Im Panel angelegte Konten liegen in `DATA_DIR/accounts.json` (Rechte 0600), ohne `DATA_DIR` nur bis zum nächsten Neustart. Schlüssel gehen nie zurück an den Browser.
 

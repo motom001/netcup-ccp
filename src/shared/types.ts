@@ -40,6 +40,13 @@ export interface ContainerView {
   readonly version: string;
   /** Where the panel keeps what is set in it; `null` = nothing is kept (ephemeral). */
   readonly dataDir: string | null;
+  /** DATA_DIR is set but the panel cannot write there (it runs ephemeral). */
+  readonly dataDirProblem: {
+    readonly dir: string;
+    readonly code: string;
+    readonly user: string;
+    readonly owner: string | null;
+  } | null;
   readonly loginRequired: boolean;
   readonly demo: boolean;
   readonly accountsFromEnv: number;

@@ -52,6 +52,12 @@ Domain functions of the CCP API are for resellers only, and it has no call that 
 
 `NETCUP_DEMO=true` adds two made-up customer accounts with zones and servers (reserved names and documentation addresses only). Screenshots, tests and CI use them.
 
+### 8. Rights on the data folder like Ablago
+
+The image starts as root only for a moment (`deploy/entry.sh`, the same behaviour as Ablago's image, motom001/dms #1354 and #1466): it picks the user (PUID/PGID, else the owner of the mounted data folder, else 1000:1000, never root), takes over what root owns in the folder (with PUID/PGID everything that is not theirs), and starts the panel with `setpriv --no-new-privs` as that user. A mounted `/data` is used without `DATA_DIR`. `--user` still works and changes nothing. If the panel cannot write there anyway, it starts ephemeral with a red notice instead of crashing in a loop.
+
+This start logic is the same in Ablago and here; once a third app needs it, it belongs into basis-app (for example a shared base image or an entry script in a package).
+
 ## Open questions
 
 - **SCP tokens in an ephemeral container:** if the refresh token rotates on use, a token passed by environment goes stale after the first refresh unless the new one is kept. Options: keep it in `DATA_DIR`, or run the device flow at every start. To be decided with the SCP step.
