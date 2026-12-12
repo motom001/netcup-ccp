@@ -3,14 +3,14 @@
 # the mounted data folder, else 1000:1000) and take over what root owns there, then drops to that user for good.
 # Works with a read-only root file system and keeps nothing unless DATA_DIR (or a mounted /data) is there.
 
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-alpine
+FROM node:25-alpine
 ARG VERSION=""
 ENV NODE_ENV=production \
     APP_VERSION=${VERSION} \
