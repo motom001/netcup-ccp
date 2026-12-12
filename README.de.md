@@ -80,6 +80,12 @@ Die Prüfung fragt DNS-Server direkt, der Container braucht also ausgehendes DNS
 
 ![Veröffentlichungsstatus einer DNS-Änderung (Demo)](docs/screenshots/dns-status.png)
 
+### E-Mail-Check
+
+Darunter fragt der „E-Mail-Check“ den ersten öffentlichen Resolver, wie fremde Mailserver die Domain sehen: **MX** (wohin E-Mails gehen), **SPF** (ein Eintrag, endet auf `-all` oder `~all`, höchstens 10 DNS-Abfragen), **DKIM** (ein Schlüssel unter einem der üblichen Selektoren wie `default`, den Plesk nutzt), **DMARC** (ein Eintrag unter `_dmarc` mit Richtlinie und Berichtsadresse) und, über die CCP-API, **DNSSEC**. Jede Prüfung bekommt ein Urteil und die gefundenen Werte.
+
+![E-Mail-Check einer Domain (Demo)](docs/screenshots/mail-check.png)
+
 ## Ansichten
 
 | Übersicht                                   | Kundenkonten                                   |

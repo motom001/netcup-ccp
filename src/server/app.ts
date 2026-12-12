@@ -11,6 +11,7 @@ import type {
   ContainerView,
   DnsPreview,
   ZoneStatus,
+  MailCheck,
   KeyCheckView,
   ServerAction,
   TaskView,
@@ -28,6 +29,7 @@ import {
 } from "../shared/dns.ts";
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 import { DemoLookup } from "./dnscheck/demo.ts";
+import { mailCheck } from "./dnscheck/mail.ts";
 import { NodeLookup, type Lookup } from "./dnscheck/lookup.ts";
 import { DEFAULT_RESOLVERS, zoneStatus, type LastChange } from "./dnscheck/status.ts";
 import type { Config } from "./config.ts";
@@ -375,6 +377,24 @@ export function createApp(options: {
             clock,
           });
           return json(status satisfies ZoneStatus);
+        }
+        if (parts.length === 4 && method === "GET" && parts[3] === "mail") {
+          const known = seen.get(cacheKey);
+          const fresh =
+            known && known.at > clock() - SEEN_MS ? known.answer : await zoneOf(dns, domain);
+          if (fresh !== known?.answer) seen.set(cacheKey, { at: clock(), answer: fresh });
+          const demo = dns instanceof DemoDns ? dns : null;
+          const check = await mailCheck({
+            lookup: demo
+              ? new DemoLookup((d) => (demo.versionAt(d, 0) ? demo : null), clock)
+              : lookup,
+            resolver: resolvers[0]!.address,
+            domain,
+            // The REST API does not tell DNSSEC; only the CCP API (and the demo) do.
+            dnssec: fresh.zone.api === "rest" ? null : fresh.zone.dnssec,
+            clock,
+          });
+          return json(check satisfies MailCheck);
         }
         if (parts.length === 4 && method === "POST" && parts[3] === "preview") {
           const { records } = await body<{ records?: unknown }>(request);

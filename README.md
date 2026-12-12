@@ -78,6 +78,12 @@ The check asks DNS servers directly, so the container needs outbound DNS (UDP an
 
 ![Publication status of a DNS change (demo)](docs/screenshots/dns-status.png)
 
+### Mail check
+
+Below that, "Mail check" asks the first public resolver how other mail servers see the domain: **MX** (where mail goes), **SPF** (one record, ends in `-all` or `~all`, at most 10 DNS lookups), **DKIM** (a key under one of the usual selectors such as `default`, which Plesk uses), **DMARC** (a record under `_dmarc` with a policy, and a report address) and, from the CCP API, **DNSSEC**. Each gets a verdict and the values found.
+
+![Mail check of a domain (demo)](docs/screenshots/mail-check.png)
+
 ## Screens
 
 | Overview                                   | Customer accounts                                   |
