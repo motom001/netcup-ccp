@@ -45,7 +45,7 @@ Every account has its own customer number and keys. A switcher in the bar above 
 | --------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | REST API (`api.netcup.com/v1`, OpenAPI) | domains; DNS of domains on CloudDNS (revisions, changesets) | one API key as bearer token, no session                                                     |
 | CCP API (JSON, legacy)                  | DNS of domains not on CloudDNS yet                          | customer number, API key, API password; session 15 min, renewed and re-opened by the client |
-| SCP REST API (OpenAPI)                  | servers (next step)                                         | OpenID Connect device flow; offline refresh token, valid while used at least every 30 days  |
+| SCP REST API (OpenAPI)                  | servers: list with live state, start/stop through tasks     | OpenID Connect device flow; offline refresh token, valid while used at least every 30 days  |
 
 The REST API lists a customer's domains with `isDnsManaged`; only those on CloudDNS can be changed through it. Per domain the panel takes the REST API when it can and the CCP API otherwise, until netcup switches the CCP API off. On the REST API the records live in revisions: the panel shows the newest revision that is not a draft, and sends a change as one changeset with `autoCommit` and `strict` (a changed record is deleted and created anew with its TTL; a new one gets the TTL most records of the zone have). netcup allows 180 requests per minute per customer account over all programs; the panel counts its own per account, stops itself at 120, and waits a minute after netcup refused. Invoices, contracts and orders have no API and stay out; scraping the CCP is not an option.
 
@@ -65,6 +65,6 @@ netcup's API tells only whether a record is saved (and its state); it says nothi
 
 ## Open questions
 
-- **SCP tokens in an ephemeral container:** if the refresh token rotates on use, a token passed by environment goes stale after the first refresh unless the new one is kept. Options: keep it in `DATA_DIR`, or run the device flow at every start. To be decided with the SCP step.
+- ~~SCP tokens in an ephemeral container~~: decided. The panel signs in by device flow (Keycloak realm and public client `scp`, scope `offline_access openid`), keeps the newest refresh token netcup hands out in `DATA_DIR` (in memory without it, over one from `NETCUP_SCP_REFRESH_TOKEN`), and uses every token once a day so none runs out after 30 days.
 - **Encrypting stored keys** in `DATA_DIR` with a key from the environment (basis-app's planned encryption, issue #71 there).
 - ~~Changing DNS records~~: done with a preview made on the server against the records at netcup, and a fingerprint so that a zone changed in between is not overwritten.

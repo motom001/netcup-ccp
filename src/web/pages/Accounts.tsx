@@ -22,6 +22,7 @@ import { useState } from "react";
 import type { AccountInput, AccountView, ContainerView, KeyCheckView } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
 import { navigate, useLoad, type Loaded } from "../state.ts";
+import { ScpConnect } from "./ScpConnect.tsx";
 
 const sourceTone = { env: "info", stored: "good", demo: "muted" } as const;
 
@@ -321,6 +322,10 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
             <small>{texts.t(isNew ? "ccp.account.keys.hintNew" : "ccp.account.keys.hint")}</small>
           </label>
         </>
+      )}
+
+      {account && !demo && (
+        <ScpConnect texts={texts} account={account} onChanged={() => onChanged()} />
       )}
 
       {env && account.fixedDomains.length > 0 && (

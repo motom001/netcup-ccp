@@ -45,7 +45,7 @@ Jedes Konto hat eigene Kundennummer und Schlüssel. Ein Wechsler in der Leiste �
 | --------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | REST-API (`api.netcup.com/v1`, OpenAPI) | Domains; DNS von Domains auf CloudDNS (Revisionen, Changesets) | ein API-Key als Bearer-Token, keine Sitzung                                                                |
 | CCP-API (JSON, Legacy)                  | DNS von Domains, die noch nicht auf CloudDNS liegen            | Kundennummer, API-Key, API-Passwort; Sitzung 15 Minuten, vom Client erneuert und neu geöffnet              |
-| SCP-REST-API (OpenAPI)                  | Server (nächster Schritt)                                      | OpenID-Connect-Device-Flow; Offline-Refresh-Token, gültig, solange es mindestens alle 30 Tage genutzt wird |
+| SCP-REST-API (OpenAPI)                  | Server: Liste mit Live-Zustand, Start/Stopp über Tasks         | OpenID-Connect-Device-Flow; Offline-Refresh-Token, gültig, solange es mindestens alle 30 Tage genutzt wird |
 
 Die REST-API listet die Domains eines Kunden mit `isDnsManaged`; nur die auf CloudDNS lassen sich über sie ändern. Pro Domain nimmt das Panel die REST-API, wenn es geht, sonst die CCP-API, bis netcup diese abschaltet. In der REST-API liegen die Einträge in Revisionen: Das Panel zeigt die neueste Revision, die kein Entwurf ist, und schickt eine Änderung als ein Changeset mit `autoCommit` und `strict` (ein geänderter Eintrag wird gelöscht und mit seiner TTL neu angelegt; ein neuer bekommt die TTL, die die meisten Einträge der Zone haben). netcup erlaubt 180 Anfragen pro Minute und Kundenkonto über alle Programme; das Panel zählt seine eigenen pro Konto, stoppt sich bei 120 und wartet eine Minute, nachdem netcup abgelehnt hat. Rechnungen, Verträge und Bestellungen haben keine API und bleiben draußen; das CCP auszulesen kommt nicht in Frage.
 
@@ -65,6 +65,6 @@ Die API von netcup sagt nur, ob ein Eintrag gespeichert ist (und seinen Zustand)
 
 ## Offene Fragen
 
-- **SCP-Tokens in einem flüchtigen Container:** Wenn das Refresh-Token bei Nutzung rotiert, veraltet ein per Umgebung übergebenes Token nach dem ersten Erneuern, wenn das neue nicht gespeichert wird. Möglich: in `DATA_DIR` behalten oder bei jedem Start den Device-Flow laufen lassen. Wird mit dem SCP-Schritt entschieden.
+- ~~SCP-Tokens in einem flüchtigen Container~~: entschieden. Das Panel meldet sich per Device-Flow an (Keycloak-Realm und öffentlicher Client `scp`, Scope `offline_access openid`), behält das neueste Refresh-Token, das netcup ausgibt, in `DATA_DIR` (ohne es im Speicher, vor einem aus `NETCUP_SCP_REFRESH_TOKEN`) und nutzt jedes Token einmal am Tag, damit keins nach 30 Tagen verfällt.
 - **Gespeicherte Schlüssel verschlüsseln** in `DATA_DIR` mit einem Schlüssel aus der Umgebung (die geplante Verschlüsselung von basis-app, dort Issue #71).
 - ~~DNS-Einträge ändern~~: erledigt, mit einer Vorschau, die der Server gegen die Einträge bei netcup erstellt, und einem Fingerabdruck, damit eine zwischenzeitlich geänderte Zone nicht überschrieben wird.
