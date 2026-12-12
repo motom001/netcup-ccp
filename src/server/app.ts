@@ -9,11 +9,14 @@ import { AREAS, GROUPS } from "../shared/areas.ts";
 import type {
   AccountInput,
   ContainerView,
+  DnsPreview,
   ServersAnswer,
   SessionView,
   ZoneAnswer,
 } from "../shared/types.ts";
 import { Accounts, DOMAIN, InputError, viewOf } from "./accounts.ts";
+import { changesOf, fingerprint, recordProblem, type RecordInput } from "../shared/dns.ts";
+import type { DnsProvider } from "./netcup/dns.ts";
 import type { Config } from "./config.ts";
 import { CcpError } from "./netcup/ccp.ts";
 import type { SignIn } from "./signin.ts";
@@ -50,6 +53,43 @@ async function body<T>(request: Request): Promise<T> {
   } catch {
     throw new InputError("error.request");
   }
+}
+
+const RECORD_FIELDS = ["hostname", "type", "priority", "destination"] as const;
+
+/** The list the browser sent, checked for shape only; `recordProblem` checks the content. */
+function recordsFrom(value: unknown): RecordInput[] {
+  if (!Array.isArray(value) || value.length > 1000) throw new InputError("error.request");
+  return value.map((item: unknown) => {
+    const r = item as Record<string, unknown> | null;
+    if (typeof r !== "object" || r === null) throw new InputError("error.request");
+    for (const f of RECORD_FIELDS) {
+      if (typeof r[f] !== "string") throw new InputError("error.request");
+    }
+    if (r.id !== undefined && (typeof r.id !== "string" || r.id === "")) {
+      throw new InputError("error.request");
+    }
+    return {
+      ...(typeof r.id === "string" ? { id: r.id } : {}),
+      hostname: r.hostname as string,
+      type: r.type as string,
+      priority: r.priority as string,
+      destination: r.destination as string,
+    };
+  });
+}
+
+/** Compares what the browser wants with the records at netcup right now. */
+async function planOf(dns: DnsProvider, domain: string, value: unknown) {
+  const wanted = recordsFrom(value);
+  const problems = wanted.flatMap((r, index) => {
+    const key = recordProblem(r);
+    return key ? [{ index, key }] : [];
+  });
+  const current = await dns.records(domain);
+  const changes = changesOf(current, wanted);
+  if (!changes) throw new InputError("dns.error.unknownRecord");
+  return { changes, problems, basis: fingerprint(current) };
 }
 
 export function createApp(options: {
@@ -246,25 +286,39 @@ export function createApp(options: {
         break;
       }
       case "dns": {
-        if (method !== "GET") break;
         const account = parts[1] ? accountOr404(parts[1]) : null;
         if (!account) break;
         const domains = [...account.fixedDomains, ...account.domains].sort();
-        if (parts.length === 2) return json({ domains });
-        if (parts.length === 3) {
-          const domain = decodeURIComponent(parts[2]!).toLowerCase();
-          if (!DOMAIN.test(domain) || !domains.includes(domain)) {
-            throw new InputError("error.notFound");
-          }
-          if (account.demo) {
-            const answer = account.demo.zones[domain];
-            if (!answer) throw new InputError("error.notFound");
-            return json(answer satisfies ZoneAnswer);
-          }
-          const client = accounts.ccp(account);
-          if (!client) throw new InputError("error.keys");
-          const [zone, records] = await Promise.all([client.zone(domain), client.records(domain)]);
+        if (parts.length === 2 && method === "GET") return json({ domains });
+        if (parts.length < 3) break;
+        const domain = decodeURIComponent(parts[2]!).toLowerCase();
+        if (!DOMAIN.test(domain) || !domains.includes(domain)) {
+          throw new InputError("error.notFound");
+        }
+        const dns = accounts.dns(account);
+        if (!dns) throw new InputError("error.keys");
+        if (parts.length === 3 && method === "GET") {
+          const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
           return json({ zone, records } satisfies ZoneAnswer);
+        }
+        if (parts.length === 4 && method === "POST" && parts[3] === "preview") {
+          const { records } = await body<{ records?: unknown }>(request);
+          const plan = await planOf(dns, domain, records);
+          return json({
+            changes: plan.changes,
+            problems: plan.problems,
+            basis: plan.basis,
+          } satisfies DnsPreview);
+        }
+        if (parts.length === 4 && method === "POST" && parts[3] === "apply") {
+          const { records, basis } = await body<{ records?: unknown; basis?: unknown }>(request);
+          const plan = await planOf(dns, domain, records);
+          if (plan.basis !== basis) return fail(409, "dns.error.zoneChanged");
+          if (plan.problems.length > 0) throw new InputError("dns.error.invalid");
+          if (plan.changes.length === 0) throw new InputError("dns.error.nothing");
+          console.log(`DNS ${account.id} ${domain}: ${plan.changes.map((c) => c.kind).join(", ")}`);
+          const after = await dns.update(domain, plan.changes);
+          return json({ zone: await dns.zone(domain), records: after } satisfies ZoneAnswer);
         }
         break;
       }

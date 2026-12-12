@@ -1,5 +1,16 @@
 /** "DNS": the domains of the chosen customer account, and a zone with its records (CCP API). */
-import { ColumnHead, EntryList, Facts, ListEntry, Notice, SectionTitle, Tag } from "@basis-app/ui";
+import {
+  Button,
+  ColumnHead,
+  EntryList,
+  Facts,
+  ListEntry,
+  Notice,
+  SectionTitle,
+  Tag,
+} from "@basis-app/ui";
+import { useState } from "react";
+import { RecordsEditor } from "./RecordsEditor.tsx";
 import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
 import type { AccountView, ZoneAnswer } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
@@ -54,6 +65,9 @@ export function ZonePage({
   readonly domain: string;
 }) {
   const { narrow } = useWorkbench();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const base = `/api/dns/${encodeURIComponent(account.id)}/${encodeURIComponent(domain)}`;
   const zone = useLoad(`zone:${account.id}:${domain}`, () =>
     api<ZoneAnswer>(`/api/dns/${encodeURIComponent(account.id)}/${encodeURIComponent(domain)}`),
   );
@@ -82,38 +96,72 @@ export function ZonePage({
               },
             ]}
           />
-          <SectionTitle>{texts.t("ccp.dns.records")}</SectionTitle>
-          {zone.data.records.length === 0 ? (
-            <p className="ccp-muted">{texts.t("ccp.dns.records.none")}</p>
+          {saved && <Notice tone="good">{saved}</Notice>}
+          {editing ? (
+            <RecordsEditor
+              texts={texts}
+              base={base}
+              records={zone.data.records}
+              onCancel={() => {
+                setEditing(false);
+                void zone.reload();
+              }}
+              onDone={(answer) => {
+                setEditing(false);
+                setSaved(texts.t("ccp.dns.saved", { serial: answer.zone.serial }));
+                void zone.reload();
+              }}
+            />
           ) : (
-            <div className="ccp-table-wrap">
-              <table className="ccp-table">
-                <thead>
-                  <tr>
-                    <th>{texts.t("ccp.dns.host")}</th>
-                    <th>{texts.t("ccp.dns.type")}</th>
-                    <th>{texts.t("ccp.dns.priority")}</th>
-                    <th>{texts.t("ccp.dns.destination")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {zone.data.records.map((r) => (
-                    <tr key={r.id || `${r.hostname}-${r.type}-${r.destination}`}>
-                      <td className="ccp-mono">{r.hostname}</td>
-                      <td>
-                        <Tag tone="info" small>
-                          {r.type}
-                        </Tag>
-                      </td>
-                      <td>{r.type === "MX" || r.type === "SRV" ? r.priority : ""}</td>
-                      <td className="ccp-mono ccp-break">{r.destination}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <SectionTitle
+                action={
+                  <Button
+                    kind="primary"
+                    small
+                    onClick={() => {
+                      setSaved(null);
+                      setEditing(true);
+                    }}
+                  >
+                    {texts.t("ccp.dns.edit")}
+                  </Button>
+                }
+              >
+                {texts.t("ccp.dns.records")}
+              </SectionTitle>
+              {zone.data.records.length === 0 ? (
+                <p className="ccp-muted">{texts.t("ccp.dns.records.none")}</p>
+              ) : (
+                <div className="ccp-table-wrap">
+                  <table className="ccp-table">
+                    <thead>
+                      <tr>
+                        <th>{texts.t("ccp.dns.host")}</th>
+                        <th>{texts.t("ccp.dns.type")}</th>
+                        <th>{texts.t("ccp.dns.priority")}</th>
+                        <th>{texts.t("ccp.dns.destination")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {zone.data.records.map((r) => (
+                        <tr key={r.id || `${r.hostname}-${r.type}-${r.destination}`}>
+                          <td className="ccp-mono">{r.hostname}</td>
+                          <td>
+                            <Tag tone="info" small>
+                              {r.type}
+                            </Tag>
+                          </td>
+                          <td>{r.type === "MX" || r.type === "SRV" ? r.priority : ""}</td>
+                          <td className="ccp-mono ccp-break">{r.destination}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
-          <p className="ccp-muted">{texts.t("ccp.dns.readOnly")}</p>
         </>
       )}
     </div>

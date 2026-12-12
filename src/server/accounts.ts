@@ -15,6 +15,7 @@ import type { AccountInput, AccountSource, AccountView } from "../shared/types.t
 import { splitList, type EnvAccount } from "./config.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
 import { DEMO_ACCOUNTS, type DemoAccount } from "./netcup/demo.ts";
+import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 
 export interface StoredAccount {
   readonly id: string;
@@ -82,6 +83,7 @@ function cleanDomains(list: readonly string[]): string[] {
 export class Accounts {
   private saved: Saved = { version: 1, accounts: [], extraDomains: {} };
   private clients = new Map<string, { key: string; client: CcpClient }>();
+  private demoDns = new Map<string, DemoDns>();
   private writing: Promise<void> = Promise.resolve();
 
   private readonly env: readonly EnvAccount[];
@@ -167,6 +169,19 @@ export class Accounts {
 
   get(id: string): Account | undefined {
     return this.list().find((a) => a.id === id);
+  }
+
+  /** Where the account's DNS comes from; `null` without keys. */
+  dns(account: Account): DnsProvider | null {
+    if (account.demo) {
+      let demo = this.demoDns.get(account.id);
+      if (!demo) {
+        demo = new DemoDns(account.demo.zones);
+        this.demoDns.set(account.id, demo);
+      }
+      return demo;
+    }
+    return this.ccp(account);
   }
 
   /** The CCP client of an account with keys; one per account, so the session is reused. */

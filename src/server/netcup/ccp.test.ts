@@ -118,4 +118,54 @@ describe("CcpClient", () => {
     const client = new CcpClient(credentials, { fetch });
     await expect(client.check()).rejects.toThrow(CcpError);
   });
+
+  it("sends changes as one record set with ids and delete marks", async () => {
+    const { fetch, calls } = fakeNetcup([
+      () => ok({ apisessionid: "s1" }),
+      () => ok({ dnsrecords: [] }),
+    ]);
+    const client = new CcpClient(credentials, { fetch });
+    const before = {
+      id: "7",
+      hostname: "old",
+      type: "A",
+      priority: "0",
+      destination: "192.0.2.7",
+      state: "yes",
+    };
+    await client.update("example.org", [
+      {
+        kind: "add",
+        after: { hostname: "new", type: "A", priority: "", destination: "192.0.2.8" },
+      },
+      {
+        kind: "change",
+        before,
+        after: { hostname: "old", type: "A", priority: "", destination: "192.0.2.9" },
+      },
+      { kind: "delete", before },
+    ]);
+    expect(calls[1]!.action).toBe("updateDnsRecords");
+    expect(calls[1]!.param.dnsrecordset).toEqual({
+      dnsrecords: [
+        { hostname: "new", type: "A", priority: "", destination: "192.0.2.8", deleterecord: false },
+        {
+          id: "7",
+          hostname: "old",
+          type: "A",
+          priority: "",
+          destination: "192.0.2.9",
+          deleterecord: false,
+        },
+        {
+          id: "7",
+          hostname: "old",
+          type: "A",
+          priority: "0",
+          destination: "192.0.2.7",
+          deleterecord: true,
+        },
+      ],
+    });
+  });
 });

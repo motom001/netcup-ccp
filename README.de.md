@@ -6,7 +6,7 @@ Dein eigenes Panel für netcup in einem Docker-Container: DNS-Zonen und -Einträ
 
 ![Das Panel mit Demo-Daten: DNS-Zone mit ihren Einträgen](docs/screenshots/dns.png)
 
-> **Stand:** erstes MVP. DNS ist vorerst nur lesbar, Server zeigen nur Demo-Daten, die Anmeldung ist eine Übergangslösung, bis `@basis-app/server` auf npm ist. Kein Angebot von netcup.
+> **Stand:** erstes MVP. DNS-Einträge lassen sich mit Vorschau ändern, Server zeigen nur Demo-Daten, die Anmeldung ist eine Übergangslösung, bis `@basis-app/server` auf npm ist. Kein Angebot von netcup.
 
 ## Mit erfundenen Daten ausprobieren
 
@@ -58,6 +58,12 @@ Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen u
 
 Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich ergänzen). Im Panel angelegte Konten liegen in `DATA_DIR/accounts.json` (Rechte 0600), ohne `DATA_DIR` nur bis zum nächsten Neustart. Schlüssel gehen nie zurück an den Browser.
 
+## DNS-Einträge ändern
+
+„Einträge bearbeiten“ macht aus der Tabelle ein Formular. „Vorschau“ lässt den Server die Liste mit den Einträgen vergleichen, die gerade bei netcup liegen, und zeigt jede Änderung (neu, geändert, gelöscht); erst „An netcup senden“ schickt sie ab, in einem Aufruf von `updateDnsRecords`. Hat sich die Zone bei netcup seit der Vorschau geändert, geht nichts raus und das Panel bittet ums Neuladen. Einträge werden vorher geprüft (A braucht IPv4, AAAA IPv6, MX und SRV eine Priorität, kein CNAME auf `@` …).
+
+![Vorschau von DNS-Änderungen](docs/screenshots/dns-preview.png)
+
 ## Ansichten
 
 | Übersicht                                   | Kundenkonten                                   |
@@ -70,9 +76,8 @@ Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich erg�
 
 ## Wie es weitergeht
 
-1. DNS-Einträge ändern, mit Vorschau, bevor etwas an netcup geht.
-2. Server über die SCP-REST-API (Anmeldung per Device-Flow, Refresh-Token).
-3. Anmeldung über `@basis-app/server`, sobald es auf npm ist.
+1. Server über die SCP-REST-API (Anmeldung per Device-Flow, Refresh-Token).
+2. Anmeldung über `@basis-app/server`, sobald es auf npm ist.
 
 Entscheidungen und offene Fragen: [ADR 0001](docs/adr/0001-architecture.de.md).
 

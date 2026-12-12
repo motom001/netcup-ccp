@@ -62,4 +62,4 @@ Diese Startlogik ist in Ablago und hier gleich; braucht sie eine dritte App, geh
 
 - **SCP-Tokens in einem flüchtigen Container:** Wenn das Refresh-Token bei Nutzung rotiert, veraltet ein per Umgebung übergebenes Token nach dem ersten Erneuern, wenn das neue nicht gespeichert wird. Möglich: in `DATA_DIR` behalten oder bei jedem Start den Device-Flow laufen lassen. Wird mit dem SCP-Schritt entschieden.
 - **Gespeicherte Schlüssel verschlüsseln** in `DATA_DIR` mit einem Schlüssel aus der Umgebung (die geplante Verschlüsselung von basis-app, dort Issue #71).
-- **DNS-Einträge ändern** mit Vorschau und Bestätigung vor `updateDnsRecords`.
+- ~~DNS-Einträge ändern~~: erledigt, mit einer Vorschau, die der Server gegen die Einträge bei netcup erstellt, und einem Fingerabdruck, damit eine zwischenzeitlich geänderte Zone nicht überschrieben wird.

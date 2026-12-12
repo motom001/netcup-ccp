@@ -6,7 +6,7 @@ Your own panel for netcup, in one Docker container: DNS zones and records, serve
 
 ![The panel with demo data: DNS zone with its records](docs/screenshots/dns.png)
 
-> **Status:** first MVP. DNS is read-only for now, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
+> **Status:** first MVP. DNS records can be changed with a preview, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
 
 ## Try it with made-up data
 
@@ -56,6 +56,12 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 
 Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
 
+## Changing DNS records
+
+"Edit records" turns the table into a form. "Preview" asks the server to compare the list with the records at netcup right now and shows every change (new, changed, deleted); only "Send to netcup" sends them, in one `updateDnsRecords` call. If the zone changed at netcup since the preview, nothing is sent and the panel asks to reload. Records are checked before (A needs IPv4, AAAA IPv6, MX and SRV a priority, no CNAME on `@` …).
+
+![Preview of DNS changes](docs/screenshots/dns-preview.png)
+
 ## Screens
 
 | Overview                                   | Customer accounts                                   |
@@ -68,9 +74,8 @@ Accounts from the environment are fixed in the panel (only further domains can b
 
 ## What comes next
 
-1. Change DNS records, with a preview before anything is sent to netcup.
-2. Servers through the SCP REST API (sign-in by device flow, refresh token).
-3. Sign-in through `@basis-app/server` once it is on npm.
+1. Servers through the SCP REST API (sign-in by device flow, refresh token).
+2. Sign-in through `@basis-app/server` once it is on npm.
 
 Decisions and open questions: [ADR 0001](docs/adr/0001-architecture.md).
 
