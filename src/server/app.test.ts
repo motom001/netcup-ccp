@@ -69,6 +69,72 @@ describe("the panel's API", () => {
     expect(keys).toContain("sites.notice.expiring");
   });
 
+  it("signs in to a demo Plesk through a one-time page", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const view = await (await handle(get("/api/hosting/demo-private"))).json();
+    expect(view.plesks).toEqual([
+      {
+        kind: "web",
+        url: "https://web.example.net:8443/",
+        user: "demo",
+        password: true,
+        fixed: true,
+      },
+      {
+        kind: "mail",
+        url: "https://mail.example.net:8443/",
+        user: null,
+        password: false,
+        fixed: true,
+      },
+    ]);
+    expect(JSON.stringify(view)).not.toContain('"demo","password":"');
+    const { path } = await (
+      await handle(send("/api/hosting/demo-private/web/login", "POST", {}))
+    ).json();
+    const page = await handle(get(path));
+    expect(await page.text()).toContain("https://web.example.net:8443/login_up.php");
+    expect((await handle(get(path))).status).toBe(410);
+    expect((await handle(send("/api/hosting/demo-private/mail/login", "POST", {}))).status).toBe(
+      400,
+    );
+
+    const changed = await (
+      await handle(
+        send("/api/hosting/demo-family/mail", "PUT", {
+          url: "mail.example.com:8443",
+          user: "postmaster",
+          password: "secret",
+        }),
+      )
+    ).json();
+    expect(changed.plesks[1]).toEqual({
+      kind: "mail",
+      url: "https://mail.example.com:8443/",
+      user: "postmaster",
+      password: true,
+      fixed: false,
+    });
+    expect(
+      (await handle(send("/api/hosting/demo-family/web", "PUT", { url: "http://x.example.com" })))
+        .status,
+    ).toBe(400);
+  });
+
+  it("keeps a Plesk from the environment fixed", async () => {
+    const handle = await app({
+      NETCUP_API_KEY: "k".repeat(64),
+      NETCUP_WEB_PLESK_URL: "web.example.org:8443",
+      NETCUP_WEB_PLESK_USER: "web1",
+      NETCUP_WEB_PLESK_PASSWORD: "pw",
+    });
+    const view = await (await handle(get("/api/hosting/default"))).json();
+    expect(view.plesks[0]).toMatchObject({ url: "https://web.example.org:8443/", fixed: true });
+    expect(
+      (await handle(send("/api/hosting/default/web", "PUT", { url: "other.example.org" }))).status,
+    ).toBe(400);
+  });
+
   it("asks for the admin password when one is set", async () => {
     const handle = await app({ NETCUP_DEMO: "true", ADMIN_PASSWORD: "correct horse" });
     expect((await handle(get("/api/netcup-accounts"))).status).toBe(401);

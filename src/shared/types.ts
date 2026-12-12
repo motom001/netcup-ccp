@@ -270,3 +270,30 @@ export interface SitesAnswer {
   /** Minutes between background checks; `null` = off. */
   readonly everyMinutes: number | null;
 }
+
+export type PleskKind = "web" | "mail";
+
+/** A Plesk of the account's web hosting, as the browser sees it: never the password. */
+export interface PleskView {
+  readonly kind: PleskKind;
+  /** Address of the Plesk, e.g. "https://host.example.net:8443/"; `null` = not set. */
+  readonly url: string | null;
+  readonly user: string | null;
+  /** A password is kept, so the panel can sign in. */
+  readonly password: boolean;
+  /** Set in the environment: not changeable in the panel. */
+  readonly fixed: boolean;
+}
+
+export interface HostingView {
+  readonly plesks: readonly PleskView[];
+}
+
+/** What the browser sends to set a Plesk; an empty password keeps the one kept. */
+export interface PleskInput {
+  readonly url: string;
+  readonly user: string;
+  readonly password?: string;
+  /** Forget the password. */
+  readonly forgetPassword?: boolean;
+}

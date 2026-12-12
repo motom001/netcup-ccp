@@ -204,6 +204,7 @@ describe("netcup's REST API", () => {
           domains: ["example.com"],
           scpRefreshToken: null,
           sites: [],
+          plesk: {},
         },
       ],
       demo: false,

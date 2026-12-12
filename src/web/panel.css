@@ -315,3 +315,21 @@ body {
   font-size: 0.85em;
   color: var(--ba-muted);
 }
+
+.ccp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.ccp-links {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+
+.ccp-button-link {
+  align-self: center;
+  font-weight: 600;
+}

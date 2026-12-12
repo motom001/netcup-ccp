@@ -14,6 +14,7 @@ const env = [
     domains: ["example.org"],
     scpRefreshToken: null,
     sites: [],
+    plesk: {},
   },
 ];
 

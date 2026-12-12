@@ -18,6 +18,8 @@
  *                             keys of the older CCP API, for domains not on CloudDNS yet; a shorter
  *                             NETCUP_API_KEY next to NETCUP_API_PASSWORD counts as legacy key too
  *   NETCUP_DOMAINS, NETCUP_NAME, NETCUP_SCP_REFRESH_TOKEN
+ *   NETCUP_WEB_PLESK_URL, NETCUP_WEB_PLESK_USER, NETCUP_WEB_PLESK_PASSWORD (and MAIL_ for the
+ *                             mail Plesk): links to the web hosting's Plesk, and its login
  *   NETCUP_SITES              websites to watch (addresses or host names, https:// by default)
  *
  * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
@@ -26,6 +28,14 @@
 import { readFileSync } from "node:fs";
 import { isRestKey } from "./netcup/rest.ts";
 import { MAX_SITES, siteUrl, splitSites } from "./sites/url.ts";
+import { PLESK_KINDS, pleskUrl } from "./hosting.ts";
+import type { PleskKind } from "../shared/types.ts";
+
+export interface EnvPlesk {
+  readonly url: string;
+  readonly user: string | null;
+  readonly password: string | null;
+}
 
 export interface EnvAccount {
   readonly id: string;
@@ -39,6 +49,7 @@ export interface EnvAccount {
   readonly domains: readonly string[];
   readonly scpRefreshToken: string | null;
   readonly sites: readonly string[];
+  readonly plesk: Readonly<Partial<Record<PleskKind, EnvPlesk>>>;
 }
 
 export interface Config {
@@ -124,6 +135,19 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
     domains: splitList(get("DOMAINS")),
     scpRefreshToken: get("SCP_REFRESH_TOKEN"),
     sites: sitesOf(splitSites(get("SITES")), `${prefix}SITES`, problems),
+    plesk: Object.fromEntries(
+      PLESK_KINDS.flatMap((kind) => {
+        const name = `${kind.toUpperCase()}_PLESK_`;
+        const given = get(`${name}URL`);
+        if (!given) return [];
+        const url = pleskUrl(given);
+        if (!url) {
+          problems.push(`${prefix}${name}URL is not an https address of a host.`);
+          return [];
+        }
+        return [[kind, { url, user: get(`${name}USER`), password: get(`${name}PASSWORD`) }]];
+      }),
+    ),
   };
 }
 

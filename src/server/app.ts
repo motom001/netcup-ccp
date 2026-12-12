@@ -14,6 +14,9 @@ import type {
   ZoneStatus,
   MailCheck,
   SitesAnswer,
+  HostingView,
+  PleskInput,
+  PleskKind,
   KeyCheckView,
   ServerAction,
   TaskView,
@@ -32,6 +35,7 @@ import {
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 import { DemoLookup } from "./dnscheck/demo.ts";
 import { mailCheck } from "./dnscheck/mail.ts";
+import { PLESK_KINDS, PleskLogins } from "./hosting.ts";
 import { DemoProbe } from "./sites/demo.ts";
 import { SiteMonitor, type SiteOwner } from "./sites/monitor.ts";
 import { NodeProbe, type Probe } from "./sites/probe.ts";
@@ -157,6 +161,7 @@ export function createApp(options: {
   const monitor = options.monitor ?? new SiteMonitor(clock);
   const probe = options.probe ?? new NodeProbe();
   const demoProbe = new DemoProbe(clock);
+  const pleskLogins = new PleskLogins(clock);
   /** What netcup said last per account and zone, so the DNS status does not ask it every time. */
   const seen = new Map<string, { at: number; answer: ZoneAnswer }>();
   /** The last change sent per account and zone, for the DNS status (in memory). */
@@ -234,6 +239,7 @@ export function createApp(options: {
       rule("*", "/api/dns*", "dns"),
       rule("*", "/api/servers*", "servers"),
       rule("*", "/api/sites*", "sites"),
+      rule("*", "/api/hosting*", "hosting"),
       rule("GET", "/api/container", "container"),
     ],
     app: { name: "netcup-ccp", version, repository: "https://github.com/motom001/netcup-ccp" },
@@ -388,6 +394,53 @@ export function createApp(options: {
           if (account.demo)
             return json({ rest: null, ccp: true, requests: 0 } satisfies KeyCheckView);
           return json((await accounts.checkKeys(account)) satisfies KeyCheckView);
+        }
+        break;
+      }
+      case "hosting-login": {
+        if (parts.length !== 2 || method !== "GET") break;
+        const german = /^de\b/iu.test(request.headers.get("accept-language") ?? "");
+        const page = pleskLogins.page(parts[1]!, {
+          title: german ? "Anmeldung bei Plesk …" : "Signing in to Plesk …",
+          button: german ? "Weiter zu Plesk" : "On to Plesk",
+        });
+        return (
+          page ??
+          new Response(
+            german
+              ? "Dieser Anmelde-Link ist abgelaufen oder schon benutzt. Bitte im Panel neu öffnen."
+              : "This sign-in link has run out or was used already. Please open it again in the panel.",
+            {
+              status: 410,
+              headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+            },
+          )
+        );
+      }
+      case "hosting": {
+        const account = parts[1] ? accountOr404(parts[1]) : null;
+        if (!account) break;
+        const view = (of: Account): HostingView => ({
+          plesks: PLESK_KINDS.map((kind) => ({
+            kind,
+            url: of.plesk[kind].url,
+            user: of.plesk[kind].user,
+            password: of.plesk[kind].password !== null,
+            fixed: of.plesk[kind].fixed,
+          })),
+        });
+        if (parts.length === 2 && method === "GET") return json(view(account));
+        const kind = parts[2] as PleskKind;
+        if (!PLESK_KINDS.includes(kind)) break;
+        if (parts.length === 3 && method === "PUT") {
+          const input = await body<PleskInput>(request);
+          return json(view(await accounts.setPlesk(account.id, kind, input)));
+        }
+        if (parts.length === 4 && parts[3] === "login" && method === "POST") {
+          const { url, user, password } = account.plesk[kind];
+          if (!url || !user || !password) throw new InputError("error.pleskLogin");
+          console.log(`Plesk sign-in ${account.id} ${kind}`);
+          return json({ path: `/api/hosting-login/${pleskLogins.issue(url, user, password)}` });
         }
         break;
       }
