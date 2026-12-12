@@ -49,7 +49,29 @@ function Mark({ texts, answer }: { readonly texts: Texts; readonly answer: Serve
   );
 }
 
-function SetRow({ texts, set }: { readonly texts: Texts; readonly set: RecordSetStatus }) {
+/**
+ * A link to check a set from outside with dnschecker.org (resolvers around the world), with the
+ * expected value when there is exactly one. Wildcards have no name to ask for.
+ */
+export function externalCheck(set: RecordSetStatus, domain: string): string | null {
+  const host = set.hostname.trim().toLowerCase();
+  if (host.includes("*")) return null;
+  const name = host === "@" || host === "" ? domain : `${host}.${domain}`;
+  const expected = set.expected.length === 1 ? set.expected[0]!.replace(/\.$/u, "") : null;
+  const value = expected && !/[\s/"]/u.test(expected) ? `/${encodeURIComponent(expected)}` : "";
+  return `https://dnschecker.org/#${set.type}/${name}${value}`;
+}
+
+function SetRow({
+  texts,
+  set,
+  domain,
+}: {
+  readonly texts: Texts;
+  readonly set: RecordSetStatus;
+  readonly domain: string;
+}) {
+  const external = set.checked ? externalCheck(set, domain) : null;
   return (
     <tr>
       <td className="ccp-mono">
@@ -94,6 +116,17 @@ function SetRow({ texts, set }: { readonly texts: Texts; readonly set: RecordSet
           {set.resolvers.map((a) => (
             <Mark key={a.address} texts={texts} answer={a} />
           ))}
+          {external && (
+            <a
+              href={external}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ccp-external"
+              title="dnschecker.org"
+            >
+              {texts.t("ccp.status.external")}
+            </a>
+          )}
         </span>
       </td>
     </tr>
@@ -103,9 +136,11 @@ function SetRow({ texts, set }: { readonly texts: Texts; readonly set: RecordSet
 export function PublishStatus({
   texts,
   base,
+  domain,
   watchSince,
 }: {
   readonly texts: Texts;
+  readonly domain: string;
   /** `/api/dns/:account/:domain` */
   readonly base: string;
   /** When a change was sent from this page; checks repeat from then on. */
@@ -201,7 +236,7 @@ export function PublishStatus({
                 </thead>
                 <tbody>
                   {shown.map((s) => (
-                    <SetRow key={`${s.hostname} ${s.type}`} texts={texts} set={s} />
+                    <SetRow key={`${s.hostname} ${s.type}`} texts={texts} set={s} domain={domain} />
                   ))}
                 </tbody>
               </table>
