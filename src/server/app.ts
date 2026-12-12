@@ -3,6 +3,7 @@
  * Workbench's own routes, sign-in, customer accounts, DNS, servers and the container's state.
  * `main.ts` puts it on `node:http` and serves the built browser part.
  */
+import { createHash } from "node:crypto";
 import { createAreaList, createWorkbenchServer, rule } from "@basis-app/workbench/server";
 import type { OverviewNotice } from "@basis-app/workbench/server";
 import { AREAS, GROUPS } from "../shared/areas.ts";
@@ -12,6 +13,7 @@ import type {
   DnsPreview,
   ZoneStatus,
   MailCheck,
+  SitesAnswer,
   KeyCheckView,
   ServerAction,
   TaskView,
@@ -19,7 +21,7 @@ import type {
   SessionView,
   ZoneAnswer,
 } from "../shared/types.ts";
-import { Accounts, DOMAIN, InputError, viewOf } from "./accounts.ts";
+import { Accounts, DOMAIN, InputError, viewOf, type Account } from "./accounts.ts";
 import {
   changesOf,
   fingerprint,
@@ -30,6 +32,9 @@ import {
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 import { DemoLookup } from "./dnscheck/demo.ts";
 import { mailCheck } from "./dnscheck/mail.ts";
+import { DemoProbe } from "./sites/demo.ts";
+import { SiteMonitor, type SiteOwner } from "./sites/monitor.ts";
+import { NodeProbe, type Probe } from "./sites/probe.ts";
 import { NodeLookup, type Lookup } from "./dnscheck/lookup.ts";
 import { DEFAULT_RESOLVERS, zoneStatus, type LastChange } from "./dnscheck/status.ts";
 import type { Config } from "./config.ts";
@@ -122,6 +127,15 @@ async function planOf(dns: DnsProvider, domain: string, value: unknown) {
   return { changes, problems, basis: fingerprint(current) };
 }
 
+/** What the site monitor needs of an account. */
+export function siteOwnerOf(account: Account, probe: Probe, demoProbe: Probe): SiteOwner {
+  return {
+    id: account.id,
+    sites: [...account.fixedSites, ...account.sites],
+    probe: account.demo ? demoProbe : probe,
+  };
+}
+
 export function createApp(options: {
   readonly config: Config;
   readonly accounts: Accounts;
@@ -131,11 +145,18 @@ export function createApp(options: {
   readonly storageProblem?: StorageProblem | null;
   /** How DNS servers are asked for the DNS status; default plain DNS. */
   readonly lookup?: Lookup;
+  /** Watches the websites; one is made when missing. */
+  readonly monitor?: SiteMonitor;
+  /** How websites are asked; default a plain request. */
+  readonly probe?: Probe;
   readonly clock?: () => number;
 }): Handler {
   const lookup = options.lookup ?? new NodeLookup();
   const clock = options.clock ?? Date.now;
   const resolvers = options.config.resolvers ?? DEFAULT_RESOLVERS;
+  const monitor = options.monitor ?? new SiteMonitor(clock);
+  const probe = options.probe ?? new NodeProbe();
+  const demoProbe = new DemoProbe(clock);
   /** What netcup said last per account and zone, so the DNS status does not ask it every time. */
   const seen = new Map<string, { at: number; answer: ZoneAnswer }>();
   /** The last change sent per account and zone, for the DNS status (in memory). */
@@ -212,6 +233,7 @@ export function createApp(options: {
       rule("*", "/api/netcup-accounts*", "netcup-accounts"),
       rule("*", "/api/dns*", "dns"),
       rule("*", "/api/servers*", "servers"),
+      rule("*", "/api/sites*", "sites"),
       rule("GET", "/api/container", "container"),
     ],
     app: { name: "netcup-ccp", version, repository: "https://github.com/motom001/netcup-ccp" },
@@ -248,6 +270,38 @@ export function createApp(options: {
         },
       },
       {
+        area: "sites",
+        notices: async () =>
+          accounts.list().flatMap((account) =>
+            monitor
+              .results(siteOwner(account))
+              .filter((r) => r.tone === "bad" || r.key === "sites.tls.expiring")
+              .map((r): OverviewNotice => ({
+                // Notice keys allow no URLs: a short hash of account and site.
+                key: `${r.tone === "bad" ? "sites.bad" : "sites.expiring"}:${createHash("sha256")
+                  .update(`${account.id} ${r.url}`)
+                  .digest("hex")
+                  .slice(0, 16)}`,
+                level: r.tone === "bad" ? "bad" : "warn",
+                area: "sites",
+                text: {
+                  key: r.tone === "bad" ? "sites.notice.bad" : "sites.notice.expiring",
+                  values: { site: r.url, account: account.name, days: r.daysLeft ?? 0 },
+                },
+                action: { label: { key: "sites.notice.action" }, href: "/workbench/sites" },
+              })),
+          ),
+        cards: async () => [
+          {
+            id: "sites",
+            area: "sites",
+            title: { key: "sites.card" },
+            value: accounts.list().reduce((n, a) => n + a.fixedSites.length + a.sites.length, 0),
+            href: "/workbench/sites",
+          },
+        ],
+      },
+      {
         area: "dns",
         cards: async () => [
           {
@@ -263,6 +317,8 @@ export function createApp(options: {
       },
     ],
   });
+
+  const siteOwner = (account: Account) => siteOwnerOf(account, probe, demoProbe);
 
   const accountOr404 = (id: string) => {
     const account = accounts.get(decodeURIComponent(id));
@@ -332,6 +388,36 @@ export function createApp(options: {
           if (account.demo)
             return json({ rest: null, ccp: true, requests: 0 } satisfies KeyCheckView);
           return json((await accounts.checkKeys(account)) satisfies KeyCheckView);
+        }
+        break;
+      }
+      case "sites": {
+        const account = parts[1] ? accountOr404(parts[1]) : null;
+        if (!account) break;
+        const answer = (owner: SiteOwner, of: Account): SitesAnswer => ({
+          fixed: of.fixedSites,
+          sites: of.sites,
+          results: monitor.results(owner),
+          everyMinutes: config.siteCheckMinutes,
+        });
+        if (parts.length === 2 && method === "GET") {
+          const owner = siteOwner(account);
+          // The first look at a fresh start asks right away instead of waiting for the timer.
+          if (monitor.results(owner).length < owner.sites.length) await monitor.check(owner);
+          return json(answer(owner, account));
+        }
+        if (parts.length === 2 && method === "PUT") {
+          const { sites } = await body<{ sites?: unknown }>(request);
+          if (!Array.isArray(sites)) throw new InputError("error.site");
+          const changed = await accounts.setSites(account.id, sites as string[]);
+          const owner = siteOwner(changed);
+          await monitor.check(owner);
+          return json(answer(owner, changed));
+        }
+        if (parts.length === 3 && parts[2] === "check" && method === "POST") {
+          const owner = siteOwner(account);
+          await monitor.check(owner);
+          return json(answer(owner, account));
         }
         break;
       }

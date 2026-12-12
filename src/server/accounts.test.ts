@@ -13,6 +13,7 @@ const env = [
     apiPassword: "pw",
     domains: ["example.org"],
     scpRefreshToken: null,
+    sites: [],
   },
 ];
 

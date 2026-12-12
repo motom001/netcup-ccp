@@ -25,6 +25,7 @@ import { AccountsList, AccountPage } from "./pages/Accounts.tsx";
 import { ContainerPage } from "./pages/Container.tsx";
 import { DomainList, ZonePage } from "./pages/Dns.tsx";
 import { ServerList, ServerPage } from "./pages/Servers.tsx";
+import { SitesPage } from "./pages/Sites.tsx";
 import { navigate, useAddress, useChosenAccount, useLoad } from "./state.ts";
 
 export function App({ texts }: { readonly texts: Texts }) {
@@ -155,6 +156,17 @@ function Shell({
                 ),
               }
             : {}),
+        };
+      case "sites":
+        return {
+          page: (
+            <SitesPage
+              key={account ?? ""}
+              texts={texts}
+              account={current}
+              domains={domains.data?.domains ?? []}
+            />
+          ),
         };
       case "netcup-accounts":
         return {

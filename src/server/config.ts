@@ -8,6 +8,7 @@
  *                           nothing is written and the container stays ephemeral
  *   ADMIN_PASSWORD          sign-in for the panel (one admin); without it the panel is open
  *   NETCUP_DEMO             "true" adds two made-up accounts with made-up data
+ *   SITE_CHECK_MINUTES      minutes between website checks (default 15, 0 = only on demand)
  *   DNS_RESOLVERS           public resolvers the DNS status asks, "Name=address,…" (default Google,
  *                           Cloudflare, Quad9, OpenDNS)
  *
@@ -17,12 +18,14 @@
  *                             keys of the older CCP API, for domains not on CloudDNS yet; a shorter
  *                             NETCUP_API_KEY next to NETCUP_API_PASSWORD counts as legacy key too
  *   NETCUP_DOMAINS, NETCUP_NAME, NETCUP_SCP_REFRESH_TOKEN
+ *   NETCUP_SITES              websites to watch (addresses or host names, https:// by default)
  *
  * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
  * with its id in the middle, e.g. NETCUP_PRIVATE_CUSTOMER_NUMBER, NETCUP_FAMILY_API_KEY.
  */
 import { readFileSync } from "node:fs";
 import { isRestKey } from "./netcup/rest.ts";
+import { MAX_SITES, siteUrl, splitSites } from "./sites/url.ts";
 
 export interface EnvAccount {
   readonly id: string;
@@ -35,6 +38,7 @@ export interface EnvAccount {
   readonly apiPassword: string | null;
   readonly domains: readonly string[];
   readonly scpRefreshToken: string | null;
+  readonly sites: readonly string[];
 }
 
 export interface Config {
@@ -46,6 +50,8 @@ export interface Config {
   readonly accounts: readonly EnvAccount[];
   /** `null` = the default resolvers. */
   readonly resolvers: readonly { readonly name: string; readonly address: string }[] | null;
+  /** Minutes between website checks; `null` = only on demand. */
+  readonly siteCheckMinutes: number | null;
   /** Problems found while reading the environment, shown on the overview and in the log. */
   readonly problems: readonly string[];
 }
@@ -70,6 +76,17 @@ export const splitList = (value: string | null | undefined): string[] =>
     .split(/[\s,;]+/u)
     .map((s) => s.trim().toLowerCase())
     .filter((s) => s !== "");
+
+function sitesOf(list: readonly string[], name: string, problems: string[]): string[] {
+  const sites: string[] = [];
+  for (const entry of list) {
+    const url = siteUrl(entry);
+    if (url) sites.push(url);
+    else problems.push(`${name}: "${entry}" is not a website address.`);
+  }
+  if (sites.length > MAX_SITES) problems.push(`${name}: only the first ${MAX_SITES} are watched.`);
+  return [...new Set(sites)].slice(0, MAX_SITES);
+}
 
 function envAccount(env: Env, id: string, prefix: string, problems: string[]): EnvAccount | null {
   const get = (part: string) => {
@@ -106,6 +123,7 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
     apiPassword,
     domains: splitList(get("DOMAINS")),
     scpRefreshToken: get("SCP_REFRESH_TOKEN"),
+    sites: sitesOf(splitSites(get("SITES")), `${prefix}SITES`, problems),
   };
 }
 
@@ -152,8 +170,16 @@ export function readConfig(env: Env = process.env): Config {
     }
   }
 
+  const minutes = Number(env.SITE_CHECK_MINUTES?.trim() || 15);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+    problems.push("SITE_CHECK_MINUTES is not a number of minutes (0 to 1440).");
+  }
+  const siteCheckMinutes =
+    Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440 ? minutes || null : 15;
+
   return {
     resolvers,
+    siteCheckMinutes,
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8080,
     host: env.HOST?.trim() || "0.0.0.0",
     dataDir: env.DATA_DIR?.trim() || null,

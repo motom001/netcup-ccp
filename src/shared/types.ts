@@ -233,3 +233,40 @@ export interface MailCheck {
   readonly resolver: string;
   readonly findings: readonly MailFinding[];
 }
+
+/** The certificate a website showed. */
+export interface SiteTls {
+  readonly validTo: string;
+  readonly issuer: string;
+  /** Why the browser would not trust it (e.g. "CERT_HAS_EXPIRED"); `null` = trusted. */
+  readonly problem: string | null;
+}
+
+/** The last check of one website, with its verdict. */
+export interface SiteResult {
+  readonly url: string;
+  readonly checkedAt: string;
+  readonly tone: "good" | "warn" | "bad";
+  readonly key: string;
+  readonly values: Readonly<Record<string, string | number>>;
+  /** HTTP status, or `null` when there was no answer. */
+  readonly status: number | null;
+  readonly ms: number | null;
+  readonly redirect: string | null;
+  readonly error: string | null;
+  readonly tls: SiteTls | null;
+  /** Days until the certificate runs out, when it was checked. */
+  readonly daysLeft: number | null;
+  /** Since when the verdict's tone is as it is (as far as the panel saw). */
+  readonly since: string;
+}
+
+export interface SitesAnswer {
+  /** Set in the environment: fixed. */
+  readonly fixed: readonly string[];
+  /** Set in the panel. */
+  readonly sites: readonly string[];
+  readonly results: readonly SiteResult[];
+  /** Minutes between background checks; `null` = off. */
+  readonly everyMinutes: number | null;
+}

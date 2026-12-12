@@ -11,6 +11,8 @@ export interface DemoAccount {
   readonly customerNumber: string;
   readonly zones: Readonly<Record<string, ZoneAnswer>>;
   readonly servers: readonly ServerView[];
+  /** Websites watched (answered by the demo probe). */
+  readonly sites: readonly string[];
 }
 
 const zone = (name: string, dnssec: boolean): DnsZone => ({
@@ -62,6 +64,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
         records: [rec("@", "A", "192.0.2.30"), rec("home", "AAAA", "2001:db8:1::5")],
       },
     },
+    sites: ["https://example.org/", "https://www.example.net/"],
     servers: [
       {
         id: "100001",
@@ -118,5 +121,6 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
       },
     },
     servers: [],
+    sites: ["https://example.com/", "https://shop.example.com/"],
   },
 ];

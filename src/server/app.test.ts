@@ -44,6 +44,31 @@ describe("the panel's API", () => {
     expect(tones).toEqual({ mx: "good", spf: "good", dkim: "good", dmarc: "good", dnssec: "good" });
   });
 
+  it("watches the demo websites and warns on the overview", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const sites = await (await handle(get("/api/sites/demo-family"))).json();
+    expect(sites.everyMinutes).toBe(15);
+    expect(sites.results.map((r: { url: string; tone: string }) => [r.url, r.tone])).toEqual([
+      ["https://example.com/", "good"],
+      ["https://shop.example.com/", "bad"],
+    ]);
+    const changed = await (
+      await handle(
+        send("/api/sites/demo-private", "PUT", { sites: ["example.net", "example.org"] }),
+      )
+    ).json();
+    expect(changed.sites).toEqual(["https://example.net/"]);
+    expect(changed.results).toHaveLength(3);
+    expect(
+      (await handle(send("/api/sites/demo-private", "PUT", { sites: ["ftp://x"] }))).status,
+    ).toBe(400);
+    await handle(get("/api/sites/demo-private"));
+    const overview = await (await handle(get("/api/workbench/overview"))).json();
+    const keys = JSON.stringify(overview);
+    expect(keys).toContain("sites.notice.bad");
+    expect(keys).toContain("sites.notice.expiring");
+  });
+
   it("asks for the admin password when one is set", async () => {
     const handle = await app({ NETCUP_DEMO: "true", ADMIN_PASSWORD: "correct horse" });
     expect((await handle(get("/api/netcup-accounts"))).status).toBe(401);

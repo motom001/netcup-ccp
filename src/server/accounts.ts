@@ -17,6 +17,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AccountInput, AccountSource, AccountView } from "../shared/types.ts";
 import { splitList, type EnvAccount } from "./config.ts";
+import { MAX_SITES, siteUrl } from "./sites/url.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
 import { RateGuard } from "./netcup/limit.ts";
 import { RestClient, isRestKey } from "./netcup/rest.ts";
@@ -50,6 +51,8 @@ interface Saved {
    * disconnected in the panel (also over a token from the environment).
    */
   readonly scpTokens?: Readonly<Record<string, string>>;
+  /** Websites watched, set in the panel, by account id. */
+  readonly sites?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface Account {
@@ -64,6 +67,10 @@ export interface Account {
   readonly scpRefreshToken: string | null;
   readonly fixedDomains: readonly string[];
   readonly domains: readonly string[];
+  /** Websites from the environment (or the demo): fixed. */
+  readonly fixedSites: readonly string[];
+  /** Websites added in the panel. */
+  readonly sites: readonly string[];
   readonly demo: DemoAccount | null;
 }
 
@@ -313,6 +320,8 @@ export class Accounts {
         scpRefreshToken: this.scpToken(e.id, e.scpRefreshToken),
         fixedDomains: e.domains,
         domains: extra.filter((d) => !e.domains.includes(d)),
+        fixedSites: e.sites,
+        sites: this.sitesSet(e.id, e.sites),
         demo: null,
       };
     });
@@ -322,6 +331,8 @@ export class Accounts {
       source: "stored",
       scpRefreshToken: this.scpToken(s.id, null),
       fixedDomains: [],
+      fixedSites: [],
+      sites: this.sitesSet(s.id, []),
       demo: null,
     }));
     const demo = this.demo
@@ -336,10 +347,32 @@ export class Accounts {
           scpRefreshToken: "demo",
           fixedDomains: Object.keys(d.zones),
           domains: [],
+          fixedSites: d.sites,
+          sites: this.sitesSet(d.id, d.sites),
           demo: d,
         }))
       : [];
     return [...fromEnv, ...stored, ...demo];
+  }
+
+  private sitesSet(id: string, fixed: readonly string[]): string[] {
+    return (this.saved.sites?.[id] ?? []).filter((s) => !fixed.includes(s));
+  }
+
+  /** Sets the websites added in the panel (any account, also from the environment). */
+  async setSites(id: string, list: readonly string[]): Promise<Account> {
+    const account = this.get(id);
+    if (!account) throw new InputError("error.notFound");
+    const sites: string[] = [];
+    for (const entry of list) {
+      if (typeof entry !== "string") throw new InputError("error.site");
+      const url = siteUrl(entry);
+      if (!url) throw new InputError("error.site");
+      if (!sites.includes(url) && !account.fixedSites.includes(url)) sites.push(url);
+    }
+    if (sites.length + account.fixedSites.length > MAX_SITES) throw new InputError("error.sites");
+    await this.save({ ...this.saved, sites: { ...this.saved.sites, [id]: sites } });
+    return this.get(id)!;
   }
 
   get(id: string): Account | undefined {

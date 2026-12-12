@@ -1,6 +1,24 @@
 import { readConfig, secret } from "./config.ts";
 
 describe("readConfig", () => {
+  it("reads the websites to watch and how often", () => {
+    const config = readConfig({
+      NETCUP_API_KEY: "k".repeat(64),
+      NETCUP_SITES: "example.org, http://www.example.net/shop ftp://example.com",
+      SITE_CHECK_MINUTES: "0",
+    });
+    expect(config.accounts[0]!.sites).toEqual([
+      "https://example.org/",
+      "http://www.example.net/shop",
+    ]);
+    expect(config.problems).toEqual([
+      'NETCUP_SITES: "ftp://example.com" is not a website address.',
+    ]);
+    expect(config.siteCheckMinutes).toBeNull();
+    expect(readConfig({}).siteCheckMinutes).toBe(15);
+    expect(readConfig({ SITE_CHECK_MINUTES: "x" }).problems).toHaveLength(1);
+  });
+
   it("reads one account from the short names", () => {
     const config = readConfig({
       NETCUP_CUSTOMER_NUMBER: "12345",
@@ -18,6 +36,7 @@ describe("readConfig", () => {
         apiPassword: "pass",
         domains: ["example.org", "example.net"],
         scpRefreshToken: null,
+        sites: [],
       },
     ]);
     expect(config.problems).toEqual([]);
