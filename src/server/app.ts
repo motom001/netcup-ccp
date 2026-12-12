@@ -17,6 +17,7 @@ import { Accounts, DOMAIN, InputError, viewOf } from "./accounts.ts";
 import type { Config } from "./config.ts";
 import { CcpError } from "./netcup/ccp.ts";
 import type { SignIn } from "./signin.ts";
+import type { StorageProblem } from "./storage.ts";
 
 export type Handler = (request: Request) => Promise<Response>;
 
@@ -56,8 +57,11 @@ export function createApp(options: {
   readonly accounts: Accounts;
   readonly signIn: SignIn;
   readonly version: string;
+  /** DATA_DIR is set but cannot be used; the panel runs ephemeral. */
+  readonly storageProblem?: StorageProblem | null;
 }): Handler {
   const { config, accounts, signIn, version } = options;
+  const storageProblem = options.storageProblem ?? null;
   const areas = createAreaList({ groups: [...GROUPS], areas: [...AREAS] });
 
   const overviewNotices = async (): Promise<OverviewNotice[]> => {
@@ -71,7 +75,30 @@ export function createApp(options: {
         action: { label: { key: "ccp.notice.open.action" }, href: "/workbench/container" },
       });
     }
-    if (!accounts.persistent) {
+    if (storageProblem) {
+      const owner = storageProblem.owner;
+      notices.push({
+        key: "container.data-dir",
+        level: "bad",
+        area: "container",
+        text: {
+          key:
+            storageProblem.code === "EROFS"
+              ? "ccp.notice.dataDir.readOnly"
+              : owner && !owner.startsWith("0:")
+                ? "ccp.notice.dataDir.owner"
+                : "ccp.notice.dataDir",
+          values: {
+            dir: storageProblem.dir,
+            user: storageProblem.user,
+            owner: owner ?? "?",
+            puid: owner?.split(":")[0] ?? "",
+            pgid: owner?.split(":")[1] ?? "",
+          },
+        },
+        action: { label: { key: "ccp.notice.open.action" }, href: "/workbench/container" },
+      });
+    } else if (!accounts.persistent) {
       notices.push({
         key: "container.ephemeral",
         level: "info",
@@ -254,7 +281,8 @@ export function createApp(options: {
         const list = accounts.list();
         const view: ContainerView = {
           version,
-          dataDir: config.dataDir,
+          dataDir: accounts.persistent ? config.dataDir : null,
+          dataDirProblem: storageProblem,
           loginRequired: signIn.required,
           demo: config.demo,
           accountsFromEnv: list.filter((a) => a.source === "env").length,

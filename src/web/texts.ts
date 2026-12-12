@@ -132,6 +132,13 @@ const de: Dictionary = {
     "Der Container läuft flüchtig: Was du im Panel anlegst, ist nach einem Neustart weg. Mit DATA_DIR und einem Volume bleibt es.",
   "ccp.notice.ephemeral.action": "Mehr dazu",
   "ccp.notice.problem": "Umgebung: {problem}",
+  "ccp.notice.dataDir":
+    "DATA_DIR {dir} ist nicht beschreibbar (Panel läuft als {user}, Ordner gehört {owner}). Das Panel läuft flüchtig. Abhilfe auf dem Host: sudo chown -R {user} <Ordner>.",
+  "ccp.notice.dataDir.owner":
+    "DATA_DIR {dir} ist nicht beschreibbar (Panel läuft als {user}, Ordner gehört {owner}). Das Panel läuft flüchtig. Abhilfe: PUID/PGID und „user:“ weglassen (dann läuft der Container als Besitzer des Ordners) oder PUID={puid} und PGID={pgid} setzen, oder auf dem Host sudo chown -R {user} <Ordner>.",
+  "ccp.notice.dataDir.readOnly":
+    "DATA_DIR {dir} ist schreibgeschützt eingebunden. Das Panel läuft flüchtig. Abhilfe: „:ro“ beim Volume entfernen.",
+  "ccp.container.dataProblem": "nicht beschreibbar, läuft flüchtig",
   "ccp.notice.noAccount": "Noch kein netcup-Kundenkonto hinterlegt.",
   "ccp.notice.noAccount.action": "Kundenkonto anlegen",
   "ccp.card.accounts": "Kundenkonten",
@@ -282,6 +289,13 @@ const en: Dictionary = {
     "The container runs ephemeral: what you set up in the panel is gone after a restart. With DATA_DIR and a volume it stays.",
   "ccp.notice.ephemeral.action": "More about it",
   "ccp.notice.problem": "Environment: {problem}",
+  "ccp.notice.dataDir":
+    "DATA_DIR {dir} is not writable (panel runs as {user}, folder belongs to {owner}). The panel runs ephemeral. Remedy on the host: sudo chown -R {user} <folder>.",
+  "ccp.notice.dataDir.owner":
+    "DATA_DIR {dir} is not writable (panel runs as {user}, folder belongs to {owner}). The panel runs ephemeral. Remedy: leave PUID/PGID and “user:” out (the container then runs as the folder’s owner) or set PUID={puid} and PGID={pgid}, or on the host sudo chown -R {user} <folder>.",
+  "ccp.notice.dataDir.readOnly":
+    "DATA_DIR {dir} is mounted read-only. The panel runs ephemeral. Remedy: remove “:ro” from the volume.",
+  "ccp.container.dataProblem": "not writable, runs ephemeral",
   "ccp.notice.noAccount": "No netcup customer account yet.",
   "ccp.notice.noAccount.action": "Add a customer account",
   "ccp.card.accounts": "Customer accounts",

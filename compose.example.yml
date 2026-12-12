@@ -19,10 +19,13 @@ services:
       NETCUP_FAMILY_CUSTOMER_NUMBER: "10002"
       NETCUP_FAMILY_API_KEY_FILE: /run/secrets/family_api_key
       NETCUP_FAMILY_API_PASSWORD_FILE: /run/secrets/family_api_password
-      # Keep what you set up in the panel (leave out for an ephemeral container):
-      # DATA_DIR: /data
+      # The panel runs as the owner of the folder mounted at /data; set PUID/PGID only to choose another user.
+      # PUID: "1026"
+      # PGID: "100"
+    # Keep what you set up in the panel (leave out for an ephemeral container). On a Synology for example
+    # /volume1/docker/netcup-ccp; the container takes care of the rights.
     # volumes:
-    #   - netcup-ccp-data:/data
+    #   - ./data:/data
     secrets:
       - admin_password
       - private_api_key
@@ -41,6 +44,3 @@ secrets:
     file: ./secrets/family_api_key
   family_api_password:
     file: ./secrets/family_api_password
-
-# volumes:
-#   netcup-ccp-data:
