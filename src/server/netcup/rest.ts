@@ -16,6 +16,10 @@ export const REST_ENDPOINT = "https://api.netcup.com/v1";
 const TIMEOUT_MS = 20_000;
 /** How long the domain list is trusted. */
 const DOMAINS_MS = 5 * 60_000;
+/** netcup takes at most 50 entries per page. */
+const PER_PAGE = 50;
+/** At most this many pages of a list (2000 entries). */
+const MAX_PAGES = 40;
 /** How long the current revision is trusted (zone and records are asked together). */
 const REVISION_MS = 3_000;
 /** Without a TTL on hand, new records get this one (seconds). */
@@ -176,17 +180,25 @@ export class RestClient {
   private async list<T>(path: string): Promise<T[]> {
     const all: T[] = [];
     const join = path.includes("?") ? "&" : "?";
-    for (let page = 1; page <= 20; page++) {
+    for (let page = 1; page <= MAX_PAGES; page++) {
       let answer: Envelope<T[]>;
       try {
-        answer = await this.call<T[]>("GET", `${path}${join}page=${page}&perPage=100`);
+        answer = await this.call<T[]>("GET", `${path}${join}page=${page}&perPage=${PER_PAGE}`);
       } catch (error) {
         if (error instanceof NotThere) break;
         throw error;
       }
       all.push(...(answer.result ?? []));
       const pages = answer.meta?.pagination;
-      if (!pages?.nextPage || (pages.lastPage !== undefined && page >= pages.lastPage)) break;
+      // netcup answers nextPage 1 on the last page too, so lastPage decides; without paging data
+      // a short page is the last one.
+      if (
+        pages?.lastPage !== undefined
+          ? page >= pages.lastPage
+          : (answer.result ?? []).length < PER_PAGE
+      ) {
+        break;
+      }
     }
     return all;
   }

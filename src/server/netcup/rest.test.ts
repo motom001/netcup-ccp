@@ -222,6 +222,40 @@ describe("netcup's REST API", () => {
   });
 });
 
+describe("paging", () => {
+  it("asks for 50 per page and follows lastPage, not nextPage", async () => {
+    const asked: string[] = [];
+    const fetch = async (url: string) => {
+      const u = new URL(url);
+      asked.push(u.search);
+      const page = Number(u.searchParams.get("page"));
+      const perPage = Number(u.searchParams.get("perPage"));
+      if (perPage > 50) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            errors: [
+              { code: "validationError", message: "Entries per page may be a maximum of 50." },
+            ],
+          }),
+          { status: 400 },
+        );
+      }
+      const result = Array.from({ length: page < 3 ? 50 : 7 }, (_, i) => ({
+        id: page * 100 + i,
+        fqdn: `d${page}-${i}.example.org`,
+        isDnsManaged: false,
+      }));
+      // As netcup does: nextPage stays 1 even on the last page.
+      const meta = { pagination: { page, perPage, totalEntries: 107, nextPage: 1, lastPage: 3 } };
+      return new Response(JSON.stringify({ success: true, errors: [], meta, result }));
+    };
+    const domains = await new RestClient(KEY, { fetch }).domains();
+    expect(domains).toHaveLength(107);
+    expect(asked).toEqual(["?page=1&perPage=50", "?page=2&perPage=50", "?page=3&perPage=50"]);
+  });
+});
+
 describe("the key on the wire", () => {
   it("drops what copying brings along", () => {
     expect(cleanKey(` \u200b${KEY}\u00a0\r\n`)).toBe(KEY);
