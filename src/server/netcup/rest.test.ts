@@ -2,6 +2,7 @@ import { Accounts, AccountDns } from "../accounts.ts";
 import { CcpClient } from "./ccp.ts";
 import { RateGuard, RateLimited } from "./limit.ts";
 import { createServer } from "node:http";
+import { createServer as createRawServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { RestClient, cleanKey, fromRdata, isRestKey, toRdata } from "./rest.ts";
 
@@ -244,6 +245,26 @@ describe("the key on the wire", () => {
       const rest = new RestClient(`${KEY}\n`, { endpoint: `http://127.0.0.1:${port}/v1` });
       await expect(rest.domains()).rejects.toThrow("redirected");
       expect(seen).toEqual([`Bearer ${KEY}`]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("writes the header as Authorization, as netcup's API only reads it so", async () => {
+    // fetch keeps the case it is given; netcup answers "token was not passed" to "authorization".
+    let head = "";
+    const server = createRawServer((socket) => {
+      socket.once("data", (data) => {
+        head = data.toString();
+        const body = JSON.stringify({ success: true, errors: [], result: [], meta: null });
+        socket.end(`HTTP/1.1 200 OK\r\ncontent-length: ${body.length}\r\n\r\n${body}`);
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await new RestClient(KEY, { endpoint: `http://127.0.0.1:${port}/v1` }).domains();
+      expect(head).toContain(`\r\nAuthorization: Bearer ${KEY}\r\n`);
     } finally {
       server.close();
     }
