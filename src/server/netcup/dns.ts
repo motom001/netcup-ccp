@@ -12,17 +12,41 @@ export interface DnsProvider {
   update(domain: string, changes: readonly RecordChange[]): Promise<DnsRecord[]>;
 }
 
-export class DemoDns implements DnsProvider {
-  private readonly zones: Map<string, { zone: DnsZone; records: DnsRecord[] }>;
-  private next = 5000;
+export interface DemoVersion {
+  readonly at: number;
+  readonly serial: number;
+  readonly records: readonly DnsRecord[];
+}
 
-  constructor(zones: Readonly<Record<string, ZoneAnswer>>) {
+export class DemoDns implements DnsProvider {
+  private readonly zones: Map<
+    string,
+    { zone: DnsZone; records: DnsRecord[]; history: DemoVersion[] }
+  >;
+  private next = 5000;
+  private readonly clock: () => number;
+
+  constructor(zones: Readonly<Record<string, ZoneAnswer>>, clock: () => number = Date.now) {
+    this.clock = clock;
     this.zones = new Map(
       Object.entries(zones).map(([name, z]) => [
         name,
-        { zone: { ...z.zone }, records: z.records.map((r) => ({ ...r })) },
+        {
+          zone: { ...z.zone },
+          records: z.records.map((r) => ({ ...r })),
+          history: [
+            { at: Number.NEGATIVE_INFINITY, serial: Number(z.zone.serial), records: z.records },
+          ],
+        },
       ]),
     );
+  }
+
+  /** The zone as it was at a time: what a server that is `lag` behind still answers. */
+  versionAt(domain: string, at: number): DemoVersion | null {
+    const z = this.zones.get(domain);
+    if (!z) return null;
+    return [...z.history].reverse().find((v) => v.at <= at) ?? z.history[0]!;
   }
 
   private get(domain: string) {
@@ -52,6 +76,7 @@ export class DemoDns implements DnsProvider {
     }
     z.records = records;
     z.zone = { ...z.zone, serial: String(Number(z.zone.serial) + 1) };
+    z.history.push({ at: this.clock(), serial: Number(z.zone.serial), records });
     return this.records(domain);
   }
 }

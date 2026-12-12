@@ -90,6 +90,7 @@ export class Accounts {
   private readonly demo: boolean;
   private readonly file: string | null;
   private readonly fetch: Fetch | undefined;
+  private clock: () => number = Date.now;
 
   private constructor(
     env: readonly EnvAccount[],
@@ -108,9 +109,12 @@ export class Accounts {
     readonly demo: boolean;
     readonly dataDir: string | null;
     readonly fetch?: Fetch;
+    /** Time for the demo zones' history (tests move it on). */
+    readonly clock?: () => number;
   }): Promise<Accounts> {
     const file = options.dataDir ? join(options.dataDir, "accounts.json") : null;
     const accounts = new Accounts(options.env, options.demo, file, options.fetch);
+    if (options.clock) accounts.clock = options.clock;
     if (file) {
       await mkdir(options.dataDir!, { recursive: true, mode: 0o700 });
       try {
@@ -176,7 +180,7 @@ export class Accounts {
     if (account.demo) {
       let demo = this.demoDns.get(account.id);
       if (!demo) {
-        demo = new DemoDns(account.demo.zones);
+        demo = new DemoDns(account.demo.zones, this.clock);
         this.demoDns.set(account.id, demo);
       }
       return demo;

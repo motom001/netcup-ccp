@@ -6,7 +6,7 @@ Your own panel for netcup, in one Docker container: DNS zones and records, serve
 
 ![The panel with demo data: DNS zone with its records](docs/screenshots/dns.png)
 
-> **Status:** first MVP. DNS records can be changed with a preview, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
+> **Status:** first MVP. DNS records can be changed with a preview and followed until they are seen worldwide, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
 
 ## Try it with made-up data
 
@@ -53,6 +53,7 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 | `NETCUP_DOMAINS`                        | its domains, comma-separated (netcup lists domains only for resellers)                               |
 | `NETCUP_NAME`                           | name in the account switcher                                                                         |
 | `NETCUP_ACCOUNTS`                       | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
+| `DNS_RESOLVERS`                         | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)  |
 
 Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
 
@@ -61,6 +62,14 @@ Accounts from the environment are fixed in the panel (only further domains can b
 "Edit records" turns the table into a form. "Preview" asks the server to compare the list with the records at netcup right now and shows every change (new, changed, deleted); only "Send to netcup" sends them, in one `updateDnsRecords` call. If the zone changed at netcup since the preview, nothing is sent and the panel asks to reload. Records are checked before (A needs IPv4, AAAA IPv6, MX and SRV a priority, no CNAME on `@` …).
 
 ![Preview of DNS changes](docs/screenshots/dns-preview.png)
+
+### Where a change has arrived
+
+Below the records, "Publication" shows for every record set how far it has got: **queued** (netcup has it but marks it as not active yet), **saved at netcup**, **on netcup's name servers** (every name server of the zone answers it, asked directly; their SOA serials are shown next to netcup's) and **seen worldwide** (the public resolvers answer it too). After a change, the changed sets come first and the panel checks again every five seconds until they are seen worldwide; it also says when caches must have it at the latest (sent time plus the zone's TTL). Hover a dot to see what a server answered.
+
+The check asks DNS servers directly, so the container needs outbound DNS (UDP and TCP port 53). Types other than A, AAAA, CNAME, MX, TXT, NS, SRV and CAA show as "not checked". Wildcards are checked with a made-up name under them.
+
+![Publication status of a DNS change (demo)](docs/screenshots/dns-status.png)
 
 ## Screens
 

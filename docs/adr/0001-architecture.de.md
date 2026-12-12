@@ -58,6 +58,10 @@ Das Image startet nur kurz als root (`deploy/entry.sh`, dasselbe Verhalten wie d
 
 Diese Startlogik ist in Ablago und hier gleich; braucht sie eine dritte App, gehört sie nach basis-app (z. B. ein gemeinsames Basis-Image oder ein Einstiegs-Skript in einem Paket).
 
+### 9. DNS-Status durch direktes Fragen der Server
+
+Die API von netcup sagt nur, ob ein Eintrag gespeichert ist (und seinen Zustand); über die Nameserver oder Caches sagt sie nichts. Deshalb findet das Panel die Nameserver der Zone (NS über den Resolver des Systems), fragt jeden direkt nach seiner SOA-Seriennummer und nach jeder Eintragsgruppe und fragt ein paar öffentliche Resolver (Standard Google, Cloudflare, Quad9, OpenDNS; `DNS_RESOLVERS` ändert sie). Der Stand einer Gruppe ist die erste Stufe, die noch nicht erreicht ist: Warteschlange → gespeichert → Nameserver → weltweit. Die letzte aus dem Panel gesendete Änderung bleibt pro Konto und Zone im Speicher, damit geänderte Gruppen oben stehen und „spätestens überall“ die Sendezeit plus TTL der Zone ist. Einfaches DNS über Port 53 mit Nodes Resolver: kein zusätzliches Paket, kein DNS-over-HTTPS-Dienst, der die Domains erfährt. Die Demo-Konten antworten aus dem Verlauf der Demo-Zone mit ein paar Sekunden Verzug pro Server, sodass man die Stufen ohne Internet verfolgen kann.
+
 ## Offene Fragen
 
 - **SCP-Tokens in einem flüchtigen Container:** Wenn das Refresh-Token bei Nutzung rotiert, veraltet ein per Umgebung übergebenes Token nach dem ersten Erneuern, wenn das neue nicht gespeichert wird. Möglich: in `DATA_DIR` behalten oder bei jedem Start den Device-Flow laufen lassen. Wird mit dem SCP-Schritt entschieden.

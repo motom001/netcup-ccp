@@ -50,4 +50,14 @@ describe("readConfig", () => {
     expect(config.port).toBe(9000);
     expect(config.dataDir).toBe("/data");
   });
+
+  it("reads the resolvers for the DNS status", () => {
+    expect(readConfig({}).resolvers).toBeNull();
+    const config = readConfig({ DNS_RESOLVERS: "Home=192.0.2.1, 2001:db8::53, bad=nope" });
+    expect(config.resolvers).toEqual([
+      { name: "Home", address: "192.0.2.1" },
+      { name: "2001:db8::53", address: "2001:db8::53" },
+    ]);
+    expect(config.problems).toHaveLength(1);
+  });
 });

@@ -111,3 +111,55 @@ export interface ApiError {
   readonly error: string;
   readonly detail?: string;
 }
+
+/**
+ * Where a change stands on its way out (DNS status):
+ *   queued       netcup has the record but marks it as not active yet
+ *   saved        netcup has it; its name servers do not answer it like that yet
+ *   nameservers  every name server of the zone answers it like that
+ *   global       the public resolvers answer it like that too
+ */
+export type PublishStage = "queued" | "saved" | "nameservers" | "global";
+
+export interface ServerAnswer {
+  readonly name: string;
+  readonly address: string;
+  /** `null` = the server did not answer. */
+  readonly match: boolean | null;
+  /** What it answered, or the error. */
+  readonly values: readonly string[];
+  readonly error: string | null;
+  /** Seconds a resolver may keep the answer (A and AAAA). */
+  readonly ttl: number | null;
+}
+
+/** One record set (host and type) and how far it has got. */
+export interface RecordSetStatus {
+  readonly hostname: string;
+  readonly type: string;
+  /** What should be answered; empty for a set deleted with the last change. */
+  readonly expected: readonly string[];
+  /** Touched by the last change sent from this panel. */
+  readonly changed: boolean;
+  /** `false` for types this check cannot ask for (shown as "not checked"). */
+  readonly checked: boolean;
+  readonly stage: PublishStage;
+  readonly nameservers: readonly ServerAnswer[];
+  readonly resolvers: readonly ServerAnswer[];
+}
+
+export interface ZoneStatus {
+  readonly checkedAt: string;
+  /** Serial of the zone at netcup. */
+  readonly serial: string;
+  readonly nameservers: readonly {
+    readonly name: string;
+    readonly address: string;
+    readonly serial: number | null;
+  }[];
+  readonly resolvers: readonly { readonly name: string; readonly address: string }[];
+  /** When the last change was sent from this panel, and when caches must have it at the latest. */
+  readonly changedAt: string | null;
+  readonly latestEverywhere: string | null;
+  readonly sets: readonly RecordSetStatus[];
+}
