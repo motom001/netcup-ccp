@@ -189,7 +189,7 @@ export function ZonePage({
                   </table>
                 </div>
               )}
-              <PublishStatus texts={texts} base={base} watchSince={sentAt} />
+              <PublishStatus texts={texts} base={base} domain={domain} watchSince={sentAt} />
             </>
           )}
         </>

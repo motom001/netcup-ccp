@@ -71,7 +71,7 @@ Accounts from the environment are fixed in the panel (only further domains can b
 
 ### Where a change has arrived
 
-Below the records, "Publication" shows for every record set how far it has got: **queued** (netcup has it but marks it as not active yet), **saved at netcup**, **on netcup's name servers** (every name server of the zone answers it, asked directly; their SOA serials are shown next to netcup's) and **seen worldwide** (the public resolvers answer it too). After a change, the changed sets come first and the panel checks again every five seconds until they are seen worldwide; it also says when caches must have it at the latest (sent time plus the zone's TTL). Hover a dot to see what a server answered.
+Below the records, "Publication" shows for every record set how far it has got: **queued** (netcup has it but marks it as not active yet), **saved at netcup**, **on netcup's name servers** (every name server of the zone answers it, asked directly; their SOA serials are shown next to netcup's) and **seen worldwide** (the public resolvers answer it too). After a change, the changed sets come first and the panel checks again every five seconds until they are seen worldwide; it also says when caches must have it at the latest (sent time plus the zone's TTL). Hover a dot to see what a server answered. "Check externally" opens the set on dnschecker.org (resolvers around the world), with the expected value filled in when there is one.
 
 The check asks DNS servers directly, so the container needs outbound DNS (UDP and TCP port 53). Types other than A, AAAA, CNAME, MX, TXT, NS, SRV and CAA show as "not checked". Wildcards are checked with a made-up name under them.
 

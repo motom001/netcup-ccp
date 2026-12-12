@@ -302,3 +302,8 @@ body {
 .ccp-expected {
   min-width: 12em;
 }
+
+.ccp-external {
+  font-size: 0.85em;
+  white-space: nowrap;
+}
