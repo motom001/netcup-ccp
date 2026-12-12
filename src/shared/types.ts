@@ -90,6 +90,15 @@ export interface ServersAnswer {
   readonly servers: readonly ServerView[];
 }
 
+/** What `POST /api/dns/<account>/<domain>/preview` answers. */
+export interface DnsPreview {
+  readonly changes: readonly import("./dns.ts").RecordChange[];
+  /** Records that cannot go to netcup like this, by their place in the list sent. */
+  readonly problems: readonly { readonly index: number; readonly key: string }[];
+  /** Fingerprint of the records the preview was made against; the apply sends it back. */
+  readonly basis: string;
+}
+
 /** An error the API answers with: a text key the browser translates, and details. */
 export interface ApiError {
   readonly error: string;

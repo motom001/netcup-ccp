@@ -56,4 +56,4 @@ Domain functions of the CCP API are for resellers only, and it has no call that 
 
 - **SCP tokens in an ephemeral container:** if the refresh token rotates on use, a token passed by environment goes stale after the first refresh unless the new one is kept. Options: keep it in `DATA_DIR`, or run the device flow at every start. To be decided with the SCP step.
 - **Encrypting stored keys** in `DATA_DIR` with a key from the environment (basis-app's planned encryption, issue #71 there).
-- **Changing DNS records** with a preview and confirmation before `updateDnsRecords`.
+- ~~Changing DNS records~~: done with a preview made on the server against the records at netcup, and a fingerprint so that a zone changed in between is not overwritten.

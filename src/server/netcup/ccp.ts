@@ -6,6 +6,7 @@
  * when netcup says the session is no longer valid. DNS is open to every customer; domain functions
  * only to resellers, so they are not here.
  */
+import type { RecordChange } from "../../shared/dns.ts";
 import type { DnsRecord, DnsZone } from "../../shared/types.ts";
 
 export const CCP_ENDPOINT = "https://ccp.netcup.net/run/webservice/servers/endpoint.php?JSON";
@@ -153,15 +154,46 @@ export class CcpClient {
   }
 
   async records(domain: string): Promise<DnsRecord[]> {
-    const data = (await this.withSession("infoDnsRecords", { domainname: domain })) as
-      { dnsrecords?: Record<string, unknown>[] } | undefined;
-    return (data?.dnsrecords ?? []).map((r) => ({
-      id: text(r.id),
-      hostname: text(r.hostname),
-      type: text(r.type),
-      priority: text(r.priority),
-      destination: text(r.destination),
-      state: text(r.state),
-    }));
+    return recordsOf(await this.withSession("infoDnsRecords", { domainname: domain }));
   }
+
+  /**
+   * Sends changes with `updateDnsRecords`: new records without id, changed ones with id, deleted
+   * ones with `deleterecord`. netcup answers with every record of the zone afterwards.
+   */
+  async update(domain: string, changes: readonly RecordChange[]): Promise<DnsRecord[]> {
+    const dnsrecords = changes.map((c) => {
+      if (c.kind === "delete") {
+        const { id, hostname, type, priority, destination } = c.before;
+        return { id, hostname, type, priority, destination, deleterecord: true };
+      }
+      const { hostname, type, priority, destination } = c.after;
+      return {
+        ...(c.kind === "change" ? { id: c.before.id } : {}),
+        hostname,
+        type,
+        priority,
+        destination,
+        deleterecord: false,
+      };
+    });
+    return recordsOf(
+      await this.withSession("updateDnsRecords", {
+        domainname: domain,
+        dnsrecordset: { dnsrecords },
+      }),
+    );
+  }
+}
+
+function recordsOf(responsedata: unknown): DnsRecord[] {
+  const data = responsedata as { dnsrecords?: Record<string, unknown>[] } | undefined;
+  return (data?.dnsrecords ?? []).map((r) => ({
+    id: text(r.id),
+    hostname: text(r.hostname),
+    type: text(r.type),
+    priority: text(r.priority),
+    destination: text(r.destination),
+    state: text(r.state),
+  }));
 }

@@ -87,4 +87,49 @@ describe("the panel's API", () => {
       servers: [],
     });
   });
+
+  it("changes demo records only after a preview, and notices changes in between", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const path = "/api/dns/demo-family/example.com";
+    const zone = await (await handle(get(path))).json();
+    const wanted = [
+      ...zone.records.filter((r: { type: string }) => r.type !== "TXT"),
+      { hostname: "shop", type: "A", priority: "", destination: "198.51.100.41" },
+    ];
+
+    const preview = await (
+      await handle(send(`${path}/preview`, "POST", { records: wanted }))
+    ).json();
+    expect(preview.changes.map((c: { kind: string }) => c.kind)).toEqual(["add", "delete"]);
+    expect(preview.problems).toEqual([]);
+    // Nothing changed yet.
+    expect((await (await handle(get(path))).json()).records).toHaveLength(zone.records.length);
+
+    const applied = await handle(
+      send(`${path}/apply`, "POST", { records: wanted, basis: preview.basis }),
+    );
+    expect(applied.status).toBe(200);
+    const after = await applied.json();
+    expect(after.records.map((r: { hostname: string }) => r.hostname)).toContain("shop");
+    expect(Number(after.zone.serial)).toBe(Number(zone.zone.serial) + 1);
+
+    // The same preview again: the zone has changed since.
+    const stale = await handle(
+      send(`${path}/apply`, "POST", { records: wanted, basis: preview.basis }),
+    );
+    expect(stale.status).toBe(409);
+  });
+
+  it("refuses invalid records on apply", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const path = "/api/dns/demo-family/example.com";
+    const bad = [{ hostname: "@", type: "A", priority: "", destination: "not an address" }];
+    const preview = await (await handle(send(`${path}/preview`, "POST", { records: bad }))).json();
+    expect(preview.problems).toEqual([{ index: 0, key: "dns.error.ipv4" }]);
+    const applied = await handle(
+      send(`${path}/apply`, "POST", { records: bad, basis: preview.basis }),
+    );
+    expect(applied.status).toBe(400);
+    expect((await applied.json()).error).toBe("dns.error.invalid");
+  });
 });

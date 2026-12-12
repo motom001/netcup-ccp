@@ -220,3 +220,69 @@ body {
     max-width: 100%;
   }
 }
+
+.ccp-table--edit td {
+  padding: 6px 4px;
+  vertical-align: middle;
+}
+
+.ccp-table--edit input,
+.ccp-table--edit select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--ba-input-border);
+  border-radius: var(--ba-radius);
+  background: var(--ba-surface);
+  color: var(--ba-ink);
+  font: inherit;
+  font-family: var(--ba-mono);
+}
+
+.ccp-table--edit input:disabled {
+  background: var(--ba-sunken);
+}
+
+.ccp-table--edit input.ccp-narrow {
+  width: 5.5em;
+}
+
+.ccp-table--edit input.ccp-wide {
+  min-width: 16em;
+}
+
+.ccp-row--bad input {
+  border-color: var(--ba-bad);
+}
+
+.ccp-row-problem td {
+  padding-top: 0;
+  border-bottom: 1px solid var(--ba-line);
+  color: var(--ba-bad);
+  font-size: 0.85em;
+}
+
+.ccp-changes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ccp-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.ccp-change ins {
+  text-decoration: none;
+  color: var(--ba-good);
+}
+
+.ccp-change del {
+  color: var(--ba-bad);
+}
