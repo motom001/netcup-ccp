@@ -199,7 +199,7 @@ function Shell({
               <select value={account ?? ""} onChange={(e) => choose(e.target.value)}>
                 {accounts.data.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} · {a.customerNumber}
+                    {a.customerNumber ? `${a.name} · ${a.customerNumber}` : a.name}
                   </option>
                 ))}
               </select>

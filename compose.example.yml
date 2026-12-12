@@ -11,14 +11,14 @@ services:
       ADMIN_PASSWORD_FILE: /run/secrets/admin_password
       NETCUP_ACCOUNTS: private,family
       NETCUP_PRIVATE_NAME: Privat
-      NETCUP_PRIVATE_CUSTOMER_NUMBER: "10001"
+      # Key of netcup's REST API (Master data → API → API keys): enough for domains on CloudDNS.
       NETCUP_PRIVATE_API_KEY_FILE: /run/secrets/private_api_key
+      # Legacy API, only for domains not on CloudDNS yet (netcup plans to switch it off).
+      NETCUP_PRIVATE_CUSTOMER_NUMBER: "10001"
+      NETCUP_PRIVATE_LEGACY_API_KEY_FILE: /run/secrets/private_legacy_api_key
       NETCUP_PRIVATE_API_PASSWORD_FILE: /run/secrets/private_api_password
-      NETCUP_PRIVATE_DOMAINS: example.org,example.net
       NETCUP_FAMILY_NAME: Familie
-      NETCUP_FAMILY_CUSTOMER_NUMBER: "10002"
       NETCUP_FAMILY_API_KEY_FILE: /run/secrets/family_api_key
-      NETCUP_FAMILY_API_PASSWORD_FILE: /run/secrets/family_api_password
       # The panel runs as the owner of the folder mounted at /data; set PUID/PGID only to choose another user.
       # PUID: "1026"
       # PGID: "100"
@@ -29,18 +29,18 @@ services:
     secrets:
       - admin_password
       - private_api_key
+      - private_legacy_api_key
       - private_api_password
       - family_api_key
-      - family_api_password
 
 secrets:
   admin_password:
     file: ./secrets/admin_password
   private_api_key:
     file: ./secrets/private_api_key
+  private_legacy_api_key:
+    file: ./secrets/private_legacy_api_key
   private_api_password:
     file: ./secrets/private_api_password
   family_api_key:
     file: ./secrets/family_api_key
-  family_api_password:
-    file: ./secrets/family_api_password

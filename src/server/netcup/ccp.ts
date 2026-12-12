@@ -8,6 +8,10 @@
  */
 import type { RecordChange } from "../../shared/dns.ts";
 import type { DnsRecord, DnsZone } from "../../shared/types.ts";
+import { CcpError } from "./errors.ts";
+import { isRateLimit, type RateGuard } from "./limit.ts";
+
+export { CcpError };
 
 export const CCP_ENDPOINT = "https://ccp.netcup.net/run/webservice/servers/endpoint.php?JSON";
 
@@ -29,16 +33,6 @@ interface CcpAnswer {
   readonly responsedata?: unknown;
 }
 
-/** netcup answered with an error (or not at all). `code` is netcup's status code, 0 for none. */
-export class CcpError extends Error {
-  readonly code: number;
-  constructor(message: string, code: number) {
-    super(message);
-    this.name = "CcpError";
-    this.code = code;
-  }
-}
-
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const text = (v: unknown) => (v === undefined || v === null ? "" : String(v));
@@ -52,6 +46,7 @@ export class CcpClient {
     readonly fetch?: Fetch;
     readonly endpoint?: string;
     readonly clock?: () => number;
+    readonly guard?: RateGuard;
   };
 
   constructor(
@@ -60,6 +55,8 @@ export class CcpClient {
       readonly fetch?: Fetch;
       readonly endpoint?: string;
       readonly clock?: () => number;
+      /** Counts the requests of the customer account (shared with the REST client). */
+      readonly guard?: RateGuard;
     } = {},
   ) {
     this.credentials = credentials;
@@ -72,6 +69,7 @@ export class CcpClient {
 
   private async call(action: string, param: Record<string, unknown>): Promise<unknown> {
     const fetch = this.options.fetch ?? globalThis.fetch;
+    this.options.guard?.before();
     let response: Response;
     try {
       response = await fetch(this.options.endpoint ?? CCP_ENDPOINT, {
@@ -83,10 +81,12 @@ export class CcpClient {
     } catch (error) {
       throw new CcpError(`netcup is not reachable: ${(error as Error).message}`, 0);
     }
+    if (response.status === 429 && this.options.guard) throw this.options.guard.refused();
     if (!response.ok) throw new CcpError(`netcup answered HTTP ${response.status}`, 0);
     const answer = (await response.json()) as CcpAnswer;
     if (answer.status !== "success") {
       const message = [answer.shortmessage, answer.longmessage].filter(Boolean).join(" – ");
+      if (this.options.guard && isRateLimit(0, message)) throw this.options.guard.refused();
       throw new CcpError(message || "netcup refused the request", answer.statuscode ?? 0);
     }
     return answer.responsedata;
@@ -150,6 +150,7 @@ export class CcpClient {
       retry: text(z.retry),
       expire: text(z.expire),
       dnssec: z.dnssecstatus === true || z.dnssecstatus === "true",
+      api: "ccp",
     };
   }
 

@@ -13,6 +13,7 @@ describe("readConfig", () => {
         id: "default",
         name: "default",
         customerNumber: "12345",
+        restApiKey: null,
         apiKey: "key",
         apiPassword: "pass",
         domains: ["example.org", "example.net"],
@@ -33,8 +34,32 @@ describe("readConfig", () => {
       NETCUP_PRIVATE_API_PASSWORD: "p",
       NETCUP_FAMILY_API_KEY: "k2",
     });
-    expect(config.accounts.map((a) => [a.id, a.name])).toEqual([["private", "Privat"]]);
-    expect(config.problems).toHaveLength(2);
+    expect(config.accounts.map((a) => [a.id, a.name, a.restApiKey])).toEqual([
+      ["private", "Privat", null],
+      ["family", "family", "k2"],
+    ]);
+    expect(config.problems).toHaveLength(1);
+  });
+
+  it("tells the REST key from the legacy keys", () => {
+    const rest = "r".repeat(64);
+    const only = readConfig({ NETCUP_API_KEY: rest }).accounts[0]!;
+    expect([only.restApiKey, only.apiKey, only.customerNumber]).toEqual([rest, null, ""]);
+
+    const both = readConfig({
+      NETCUP_API_KEY: rest,
+      NETCUP_CUSTOMER_NUMBER: "10001",
+      NETCUP_LEGACY_API_KEY: "legacy",
+      NETCUP_API_PASSWORD: "pass",
+    });
+    expect(both.accounts[0]).toMatchObject({ restApiKey: rest, apiKey: "legacy" });
+    expect(both.problems).toEqual([]);
+
+    const legacyWithoutNumber = readConfig({
+      NETCUP_LEGACY_API_KEY: "legacy",
+      NETCUP_API_PASSWORD: "pass",
+    });
+    expect(legacyWithoutNumber.problems).toHaveLength(1);
   });
 
   it("takes secrets from files", () => {
