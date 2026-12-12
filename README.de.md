@@ -1,0 +1,83 @@
+# netcup-ccp
+
+Dein eigenes Panel für netcup in einem Docker-Container: DNS-Zonen und -Einträge, Server und mehrere Kundenkonten, über die offiziellen APIs von netcup. Aufgebaut auf [basis-app](https://github.com/motom001/basis-app), daher sieht es aus und verhält sich wie die anderen Apps der Familie.
+
+[English](README.md) · **Deutsch**
+
+![Das Panel mit Demo-Daten: DNS-Zone mit ihren Einträgen](docs/screenshots/dns.png)
+
+> **Stand:** erstes MVP. DNS ist vorerst nur lesbar, Server zeigen nur Demo-Daten, die Anmeldung ist eine Übergangslösung, bis `@basis-app/server` auf npm ist. Kein Angebot von netcup.
+
+## Mit erfundenen Daten ausprobieren
+
+```sh
+docker run --rm -p 8080:8080 -e NETCUP_DEMO=true ghcr.io/motom001/netcup-ccp:next
+```
+
+http://localhost:8080 öffnen. Zwei erfundene Kundenkonten erscheinen; oben rechts wechselst du zwischen ihnen.
+
+## Mit deinen Konten betreiben
+
+API-Key und API-Passwort legst du im netcup CCP unter _Stammdaten → API_ an.
+
+```sh
+docker run -d --name netcup-ccp -p 127.0.0.1:8080:8080 --read-only \
+  -e ADMIN_PASSWORD_FILE=/run/secrets/admin_password \
+  -e NETCUP_CUSTOMER_NUMBER=10001 \
+  -e NETCUP_API_KEY_FILE=/run/secrets/api_key \
+  -e NETCUP_API_PASSWORD_FILE=/run/secrets/api_password \
+  -e NETCUP_DOMAINS=example.org,example.net \
+  -v "$PWD/secrets:/run/secrets:ro" \
+  ghcr.io/motom001/netcup-ccp:next
+```
+
+Mehrere Konten und docker compose: siehe [compose.example.yml](compose.example.yml).
+
+## Einstellungen
+
+Jedes Geheimnis darf auch aus einer Datei kommen: `_FILE` an den Namen hängen und den Pfad angeben.
+
+| Variable                                | Bedeutung                                                                                          |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `PORT`                                  | Standard `8080`                                                                                    |
+| `ADMIN_PASSWORD`                        | Anmeldung am Panel; ohne ist das Panel offen (die Übersicht warnt)                                 |
+| `DATA_DIR`                              | wo im Panel angelegte Konten und Domains liegen; ohne ist der Container flüchtig                   |
+| `NETCUP_DEMO`                           | `true` fügt zwei erfundene Konten hinzu                                                            |
+| `NETCUP_CUSTOMER_NUMBER`                | ein Kundenkonto                                                                                    |
+| `NETCUP_API_KEY`, `NETCUP_API_PASSWORD` | seine CCP-API-Schlüssel                                                                            |
+| `NETCUP_DOMAINS`                        | seine Domains, durch Komma getrennt (netcup listet Domains nur für Reseller)                       |
+| `NETCUP_NAME`                           | Name im Kontowechsler                                                                              |
+| `NETCUP_ACCOUNTS`                       | mehrere Konten: `private,family`, dann `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
+
+Konten aus der Umgebung sind im Panel fest (nur weitere Domains lassen sich ergänzen). Im Panel angelegte Konten liegen in `DATA_DIR/accounts.json` (Rechte 0600), ohne `DATA_DIR` nur bis zum nächsten Neustart. Schlüssel gehen nie zurück an den Browser.
+
+## Ansichten
+
+| Übersicht                                   | Kundenkonten                                   |
+| ------------------------------------------- | ---------------------------------------------- |
+| ![Übersicht](docs/screenshots/overview.png) | ![Kundenkonten](docs/screenshots/accounts.png) |
+
+| Server (Demo)                           | Handy                                                |
+| --------------------------------------- | ---------------------------------------------------- |
+| ![Server](docs/screenshots/servers.png) | ![DNS auf dem Handy](docs/screenshots/phone-dns.png) |
+
+## Wie es weitergeht
+
+1. DNS-Einträge ändern, mit Vorschau, bevor etwas an netcup geht.
+2. Server über die SCP-REST-API (Anmeldung per Device-Flow, Refresh-Token).
+3. Anmeldung über `@basis-app/server`, sobald es auf npm ist.
+
+Entscheidungen und offene Fragen: [ADR 0001](docs/adr/0001-architecture.de.md).
+
+## Entwickeln
+
+```sh
+npm install
+npm run dev:server   # API mit Demo-Daten auf :8080
+npm run dev          # Browser-Teil mit Hot Reload auf :5173
+npm run check        # Format, Typen, Tests, Build
+```
+
+## Lizenz
+
+[Apache-2.0](LICENSE). netcup ist eine Marke der netcup GmbH; dieses Projekt steht in keiner Verbindung zu ihr.

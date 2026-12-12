@@ -1,0 +1,131 @@
+/**
+ * Settings of the container, all from the environment. Every secret may also come from a file
+ * (`<NAME>_FILE`, e.g. Docker or Podman secrets), so it does not show in `docker inspect`.
+ *
+ *   PORT                    default 8080
+ *   HOST                    default 0.0.0.0
+ *   DATA_DIR                where accounts and domains set in the panel are kept; without it
+ *                           nothing is written and the container stays ephemeral
+ *   ADMIN_PASSWORD          sign-in for the panel (one admin); without it the panel is open
+ *   NETCUP_DEMO             "true" adds two made-up accounts with made-up data
+ *
+ * One customer account:
+ *   NETCUP_CUSTOMER_NUMBER, NETCUP_API_KEY, NETCUP_API_PASSWORD, NETCUP_DOMAINS, NETCUP_NAME,
+ *   NETCUP_SCP_REFRESH_TOKEN
+ *
+ * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
+ * with its id in the middle, e.g. NETCUP_PRIVATE_CUSTOMER_NUMBER, NETCUP_FAMILY_API_KEY.
+ */
+import { readFileSync } from "node:fs";
+
+export interface EnvAccount {
+  readonly id: string;
+  readonly name: string;
+  readonly customerNumber: string;
+  readonly apiKey: string | null;
+  readonly apiPassword: string | null;
+  readonly domains: readonly string[];
+  readonly scpRefreshToken: string | null;
+}
+
+export interface Config {
+  readonly port: number;
+  readonly host: string;
+  readonly dataDir: string | null;
+  readonly adminPassword: string | null;
+  readonly demo: boolean;
+  readonly accounts: readonly EnvAccount[];
+  /** Problems found while reading the environment, shown on the overview and in the log. */
+  readonly problems: readonly string[];
+}
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** A value, or the content of the file `<name>_FILE` names. Empty counts as missing. */
+export function secret(env: Env, name: string, read = (p: string) => readFileSync(p, "utf8")) {
+  const direct = env[name]?.trim();
+  if (direct) return direct;
+  const file = env[`${name}_FILE`]?.trim();
+  if (!file) return null;
+  const value = read(file).trim();
+  return value === "" ? null : value;
+}
+
+/** Account ids: lower case letters, digits and "-", at most 32 characters. */
+export const ACCOUNT_ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
+
+export const splitList = (value: string | null | undefined): string[] =>
+  (value ?? "")
+    .split(/[\s,;]+/u)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s !== "");
+
+function envAccount(env: Env, id: string, prefix: string, problems: string[]): EnvAccount | null {
+  const get = (part: string) => {
+    try {
+      return secret(env, `${prefix}${part}`);
+    } catch (error) {
+      problems.push(`${prefix}${part}_FILE: ${(error as Error).message}`);
+      return null;
+    }
+  };
+  const customerNumber = get("CUSTOMER_NUMBER");
+  if (!customerNumber) {
+    problems.push(`${prefix}CUSTOMER_NUMBER is missing; account "${id}" is left out.`);
+    return null;
+  }
+  const apiKey = get("API_KEY");
+  const apiPassword = get("API_PASSWORD");
+  if ((apiKey === null) !== (apiPassword === null)) {
+    problems.push(`${prefix}API_KEY and ${prefix}API_PASSWORD belong together.`);
+  }
+  return {
+    id,
+    name: get("NAME") ?? id,
+    customerNumber,
+    apiKey,
+    apiPassword,
+    domains: splitList(get("DOMAINS")),
+    scpRefreshToken: get("SCP_REFRESH_TOKEN"),
+  };
+}
+
+export function readConfig(env: Env = process.env): Config {
+  const problems: string[] = [];
+  const accounts: EnvAccount[] = [];
+  const ids = splitList(env.NETCUP_ACCOUNTS);
+  if (ids.length > 0) {
+    for (const id of new Set(ids)) {
+      if (!ACCOUNT_ID.test(id)) {
+        problems.push(`NETCUP_ACCOUNTS: "${id}" is not a valid id (a-z, 0-9, "-").`);
+        continue;
+      }
+      const prefix = `NETCUP_${id.toUpperCase().replaceAll("-", "_")}_`;
+      const account = envAccount(env, id, prefix, problems);
+      if (account) accounts.push(account);
+    }
+  } else if (env.NETCUP_CUSTOMER_NUMBER || env.NETCUP_CUSTOMER_NUMBER_FILE) {
+    const account = envAccount(env, "default", "NETCUP_", problems);
+    if (account) accounts.push(account);
+  }
+
+  const port = Number(env.PORT ?? 8080);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push("PORT is not a port.");
+
+  let adminPassword: string | null = null;
+  try {
+    adminPassword = secret(env, "ADMIN_PASSWORD");
+  } catch (error) {
+    problems.push(`ADMIN_PASSWORD_FILE: ${(error as Error).message}`);
+  }
+
+  return {
+    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8080,
+    host: env.HOST?.trim() || "0.0.0.0",
+    dataDir: env.DATA_DIR?.trim() || null,
+    adminPassword,
+    demo: /^(1|true|yes|on)$/iu.test(env.NETCUP_DEMO ?? ""),
+    accounts,
+    problems,
+  };
+}

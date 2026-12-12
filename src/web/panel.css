@@ -1,0 +1,222 @@
+/* The panel's own pieces around the Workbench; colours and sizes only from @basis-app/ui tokens. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ba-ground);
+  color: var(--ba-ink);
+  font-family: var(--ba-font);
+}
+
+.ccp-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.ccp-main {
+  min-height: 0;
+}
+
+.ccp-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: var(--ba-deep);
+  color: var(--ba-deep-ink);
+  z-index: var(--ba-layer-header);
+}
+
+.ccp-bar__brand {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ccp-bar__account {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ccp-bar__account a {
+  color: inherit;
+}
+
+.ccp-bar__account label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ccp-bar__label {
+  color: var(--ba-deep-muted);
+  font-size: 0.85em;
+}
+
+.ccp-bar select {
+  max-width: 60vw;
+  padding: 4px 8px;
+  border: 1px solid var(--ba-deep-muted);
+  border-radius: var(--ba-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.ccp-bar select option {
+  color: var(--ba-ink);
+  background: var(--ba-surface);
+}
+
+.ccp-bar .ba-button--link {
+  color: var(--ba-deep-ink);
+}
+
+.ccp-page {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.ccp-field {
+  display: grid;
+  gap: 4px;
+}
+
+.ccp-field > span {
+  font-weight: 600;
+}
+
+.ccp-field small {
+  color: var(--ba-muted);
+}
+
+.ccp-field input,
+.ccp-field textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--ba-input-border);
+  border-radius: var(--ba-radius);
+  background: var(--ba-surface);
+  color: var(--ba-ink);
+  font: inherit;
+}
+
+.ccp-field textarea {
+  font-family: var(--ba-mono);
+}
+
+.ccp-field input:focus-visible,
+.ccp-field textarea:focus-visible {
+  outline: 2px solid var(--ba-accent);
+  outline-offset: 1px;
+}
+
+.ccp-muted {
+  margin: 0;
+  color: var(--ba-muted);
+}
+
+.ccp-mono,
+.ccp-page code {
+  font-family: var(--ba-mono);
+}
+
+.ccp-break {
+  overflow-wrap: anywhere;
+}
+
+.ccp-table-wrap {
+  overflow-x: auto;
+}
+
+.ccp-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ccp-table th,
+.ccp-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ba-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ccp-table th {
+  color: var(--ba-muted);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.ccp-code {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: var(--ba-radius);
+  background: var(--ba-sunken);
+  font-family: var(--ba-mono);
+  font-size: 0.85em;
+}
+
+.ccp-center {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  min-height: 100%;
+  padding: 24px;
+}
+
+.ccp-login {
+  display: grid;
+  gap: 14px;
+  width: min(360px, 100%);
+  padding: 24px;
+  border: 1px solid var(--ba-line);
+  border-radius: var(--ba-radius);
+  background: var(--ba-surface);
+  box-shadow: var(--ba-shadow-soft);
+}
+
+.ccp-login h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.ccp-loading {
+  padding: 24px;
+  color: var(--ba-muted);
+}
+
+.ccp-bar__account,
+.ccp-bar__account label {
+  min-width: 0;
+}
+
+.ccp-bar select {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .ccp-bar {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .ccp-bar__label {
+    display: none;
+  }
+
+  .ccp-bar__brand {
+    white-space: nowrap;
+  }
+
+  .ccp-bar select {
+    max-width: 100%;
+  }
+}

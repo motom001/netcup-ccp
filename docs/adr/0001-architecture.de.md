@@ -1,0 +1,59 @@
+# ADR 0001: Das Panel als ein Container auf basis-app
+
+[English](0001-architecture.md) · **Deutsch**
+
+- **Status:** vorgeschlagen
+- **Datum:** 2026-12-12
+
+## Kontext
+
+Das Kundencontrolpanel (CCP) von netcup ist für Alltägliches wie einen DNS-Eintrag umständlich und kennt pro Anmeldung nur ein Kundenkonto. Jo und Kim (Personas) wollen ein eigenes Panel zu Hause: ein Container, Schlüssel beim Start mitgegeben, mehrere Kundenkonten, Aussehen und Verhalten wie die anderen Apps der Familie. Thomas hat am 2026-12-12 entschieden: MVP zuerst, mit Container und Oberfläche beginnen, die Anmeldung kann später kommen.
+
+## Entscheidungen
+
+### 1. Aufgebaut auf basis-app von npm
+
+Der Browser-Teil nutzt `@basis-app/ui` (Tokens, Bausteine, drei Spalten) und `@basis-app/workbench` (Rahmen, Bereiche, Übersicht, Suche, Handy-Schritte) so, wie sie auf npm liegen. `@basis-app/server` (Konten, zweiter Faktor, OAuth) ist noch nicht auf npm; bis dahin gibt es eine kleine Übergangs-Anmeldung (Entscheidung 5). Aus basis-app wird nichts kopiert.
+
+### 2. Ein Node-Prozess, kein Framework
+
+Der Server ist schlichtes `node:http` mit einem Web-`Request` → `Response`-Handler, wie in ADR 0001 von basis-app. Er liefert den gebauten Browser-Teil (Vite, React) und eine JSON-API unter `/api` aus. Ein Image, ein Prozess, keine Datenbank.
+
+### 3. Konfiguration über die Umgebung, standardmäßig flüchtig
+
+Alles Nötige kommt aus Umgebungsvariablen; jedes Geheimnis darf aus einer Datei kommen (`<NAME>_FILE`, Docker- und Podman-Secrets), damit es nicht in `docker inspect` steht. Ohne `DATA_DIR` schreibt der Container nichts und läuft mit schreibgeschütztem Dateisystem. Mit `DATA_DIR` auf einem Volume behält er, was im Panel angelegt wurde (`accounts.json`, Rechte 0600).
+
+| Woher ein Kundenkonto kommt | Im Panel änderbar                                  |
+| --------------------------- | -------------------------------------------------- |
+| Umgebung (`NETCUP_…`)       | nur weitere Domains                                |
+| im Panel angelegt           | alles; liegt in `DATA_DIR` oder im Arbeitsspeicher |
+| Demo (`NETCUP_DEMO=true`)   | nichts (erfundene Daten)                           |
+
+Schlüssel gehen nie zurück an den Browser; er sieht höchstens die letzten vier Zeichen des API-Keys.
+
+### 4. Mehrere Kundenkonten, ein Wechsler
+
+Jedes Konto hat eigene Kundennummer und Schlüssel. Ein Wechsler in der Leiste über der Werkbank wählt das Konto (wie der Hauswechsel in DomusVox), gemerkt pro Browser. DNS und Server zeigen immer das gewählte Konto; sein Name steht über der Liste.
+
+### 5. Übergangs-Anmeldung, bis @basis-app/server erscheint
+
+`ADMIN_PASSWORD` schaltet eine Anmeldung für einen Admin ein: Sitzung im Arbeitsspeicher, Cookie HttpOnly und SameSite=Strict, nach Fehlversuchen gebremst, Änderungen nur von der eigenen Adresse des Panels. Ohne Passwort ist das Panel offen und die Übersicht warnt. Wird durch `@basis-app/server` (Konten, zweiter Faktor) ersetzt, sobald es auf npm ist.
+
+### 6. Nur die offiziellen APIs von netcup
+
+| API                    | Wofür                     | Anmeldung                                                                                                  |
+| ---------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| CCP-API (JSON)         | DNS-Zonen und -Einträge   | Kundennummer, API-Key, API-Passwort; Sitzung 15 Minuten, vom Client erneuert und neu geöffnet              |
+| SCP-REST-API (OpenAPI) | Server (nächster Schritt) | OpenID-Connect-Device-Flow; Offline-Refresh-Token, gültig, solange es mindestens alle 30 Tage genutzt wird |
+
+Domain-Funktionen der CCP-API gibt es nur für Reseller, und es gibt keinen Aufruf, der die Domains eines Kunden auflistet. Darum stehen die Domains eines Kontos in der Konfiguration oder im Panel. Rechnungen, Verträge und Bestellungen haben keine API und bleiben draußen; das CCP auszulesen kommt nicht in Frage.
+
+### 7. Demo-Daten
+
+`NETCUP_DEMO=true` fügt zwei erfundene Kundenkonten mit Zonen und Servern hinzu (nur reservierte Namen und Dokumentationsadressen). Screenshots, Tests und CI nutzen sie.
+
+## Offene Fragen
+
+- **SCP-Tokens in einem flüchtigen Container:** Wenn das Refresh-Token bei Nutzung rotiert, veraltet ein per Umgebung übergebenes Token nach dem ersten Erneuern, wenn das neue nicht gespeichert wird. Möglich: in `DATA_DIR` behalten oder bei jedem Start den Device-Flow laufen lassen. Wird mit dem SCP-Schritt entschieden.
+- **Gespeicherte Schlüssel verschlüsseln** in `DATA_DIR` mit einem Schlüssel aus der Umgebung (die geplante Verschlüsselung von basis-app, dort Issue #71).
+- **DNS-Einträge ändern** mit Vorschau und Bestätigung vor `updateDnsRecords`.

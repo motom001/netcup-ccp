@@ -1,0 +1,105 @@
+/**
+ * Made-up customer accounts with made-up DNS zones and servers, for trying the panel, the tests and
+ * screenshots (NETCUP_DEMO=true). Only reserved names and documentation addresses
+ * (example.org, 192.0.2.0/24, 198.51.100.0/24, 2001:db8::/32): nothing here is real.
+ */
+import type { DnsRecord, DnsZone, ServerView, ZoneAnswer } from "../../shared/types.ts";
+
+export interface DemoAccount {
+  readonly id: string;
+  readonly name: string;
+  readonly customerNumber: string;
+  readonly zones: Readonly<Record<string, ZoneAnswer>>;
+  readonly servers: readonly ServerView[];
+}
+
+const zone = (name: string, dnssec: boolean): DnsZone => ({
+  name,
+  ttl: "86400",
+  serial: "2026121201",
+  refresh: "28800",
+  retry: "7200",
+  expire: "1209600",
+  dnssec,
+});
+
+let next = 1000;
+const rec = (hostname: string, type: string, destination: string, priority = "0"): DnsRecord => ({
+  id: String(next++),
+  hostname,
+  type,
+  priority,
+  destination,
+  state: "yes",
+});
+
+export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
+  {
+    id: "demo-private",
+    name: "Demo · privat",
+    customerNumber: "10001",
+    zones: {
+      "example.org": {
+        zone: zone("example.org", true),
+        records: [
+          rec("@", "A", "192.0.2.10"),
+          rec("@", "AAAA", "2001:db8::10"),
+          rec("www", "CNAME", "example.org."),
+          rec("cloud", "A", "192.0.2.20"),
+          rec("@", "MX", "mail.example.org.", "10"),
+          rec("mail", "A", "192.0.2.25"),
+          rec("@", "TXT", "v=spf1 mx -all"),
+          rec("_dmarc", "TXT", "v=DMARC1; p=quarantine"),
+        ],
+      },
+      "example.net": {
+        zone: zone("example.net", false),
+        records: [rec("@", "A", "192.0.2.30"), rec("home", "AAAA", "2001:db8:1::5")],
+      },
+    },
+    servers: [
+      {
+        id: "100001",
+        name: "v1000000001",
+        nickname: "Web und Mail",
+        state: "running",
+        product: "VPS 1000",
+        location: "Nürnberg",
+        ipv4: ["192.0.2.10"],
+        ipv6: ["2001:db8::/64"],
+        cores: 4,
+        memoryGiB: 8,
+        diskGiB: 256,
+      },
+      {
+        id: "100002",
+        name: "v1000000002",
+        nickname: "Testserver",
+        state: "stopped",
+        product: "VPS 500",
+        location: "Wien",
+        ipv4: ["198.51.100.7"],
+        ipv6: ["2001:db8:2::/64"],
+        cores: 2,
+        memoryGiB: 4,
+        diskGiB: 128,
+      },
+    ],
+  },
+  {
+    id: "demo-family",
+    name: "Demo · Familie",
+    customerNumber: "10002",
+    zones: {
+      "example.com": {
+        zone: zone("example.com", true),
+        records: [
+          rec("@", "A", "198.51.100.40"),
+          rec("blog", "CNAME", "example.com."),
+          rec("@", "TXT", "demo-verification=made-up"),
+        ],
+      },
+    },
+    servers: [],
+  },
+];
