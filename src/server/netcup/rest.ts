@@ -82,6 +82,12 @@ export function toRdata(record: { type: string; priority: string; destination: s
     : record.destination.trim();
 }
 
+/**
+ * The key without what copying may bring along: spaces, line breaks, zero-width or other invisible
+ * characters. Keys are plain ASCII.
+ */
+export const cleanKey = (key: string) => key.replace(/[^\x21-\x7e]/gu, "");
+
 export class RestClient {
   private domainList: { at: number; domains: RestDomain[] } | null = null;
   /** The current revision per domain id, for a few seconds (zone and records come together). */
@@ -103,7 +109,7 @@ export class RestClient {
       readonly guard?: RateGuard;
     } = {},
   ) {
-    this.apiKey = apiKey.trim();
+    this.apiKey = cleanKey(apiKey);
     this.options = options;
   }
 
@@ -114,20 +120,34 @@ export class RestClient {
   private async call<T>(method: string, path: string, body?: unknown): Promise<Envelope<T>> {
     const fetch = this.options.fetch ?? globalThis.fetch;
     this.options.guard?.before();
+    if (this.apiKey === "") throw new CcpError("The API key is empty", 0);
+    let url = `${this.options.endpoint ?? REST_ENDPOINT}${path}`;
     let response: Response;
-    try {
-      response = await fetch(`${this.options.endpoint ?? REST_ENDPOINT}${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${this.apiKey}`,
-          accept: "application/json",
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (error) {
-      throw new CcpError(`netcup is not reachable: ${(error as Error).message}`, 0);
+    // Redirects are followed here, so the key goes along (fetch drops it on another origin), but
+    // only to netcup's API host over https.
+    for (let hop = 0; ; hop++) {
+      try {
+        response = await fetch(url, {
+          method,
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            Accept: "application/json",
+            ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          redirect: "manual",
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch (error) {
+        throw new CcpError(`netcup is not reachable: ${(error as Error).message}`, 0);
+      }
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status >= 400 || !location) break;
+      const next = new URL(location, url);
+      if (hop >= 3 || next.protocol !== "https:" || next.host !== new URL(url).host) {
+        throw new CcpError(`netcup redirected to ${next.origin}${next.pathname}`, response.status);
+      }
+      url = next.href;
     }
     if (response.status === 204) return { success: true, result: null as T };
     const answer = (await response.json().catch(() => null)) as Envelope<T> | null;
@@ -140,7 +160,14 @@ export class RestClient {
       throw new NotThere(message, 404);
     }
     if (!response.ok || !answer || answer.success === false) {
-      throw new CcpError(message || `netcup answered HTTP ${response.status}`, response.status);
+      // Say which key went out (length and end only), so a wrong or cut key shows.
+      const sent = errors.some((e) => e.code === "authenticationError")
+        ? ` (key sent: ${this.apiKey.length} characters, ending …${this.apiKey.slice(-4)})`
+        : "";
+      throw new CcpError(
+        `${message || `netcup answered HTTP ${response.status}`}${sent}`,
+        response.status,
+      );
     }
     return answer;
   }

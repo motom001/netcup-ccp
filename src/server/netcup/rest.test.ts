@@ -1,7 +1,9 @@
 import { Accounts, AccountDns } from "../accounts.ts";
 import { CcpClient } from "./ccp.ts";
 import { RateGuard, RateLimited } from "./limit.ts";
-import { RestClient, fromRdata, isRestKey, toRdata } from "./rest.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { RestClient, cleanKey, fromRdata, isRestKey, toRdata } from "./rest.ts";
 
 const KEY = "k".repeat(64);
 
@@ -216,6 +218,51 @@ describe("netcup's REST API", () => {
       rest: { domains: 2, cloudDns: 1 },
       ccp: false,
     });
+  });
+});
+
+describe("the key on the wire", () => {
+  it("drops what copying brings along", () => {
+    expect(cleanKey(` \u200b${KEY}\u00a0\r\n`)).toBe(KEY);
+  });
+
+  it("sends the key over real HTTP, also after a redirect on the same host", async () => {
+    const seen: (string | undefined)[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers.authorization);
+      if (req.url?.startsWith("/v1/domain?")) {
+        res.writeHead(301, { location: "/v1/domain/?page=1&perPage=100" }).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ success: true, errors: [], result: [], meta: null }));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    try {
+      // Plain http only for this test; the guard against other hosts still holds.
+      const rest = new RestClient(`${KEY}\n`, { endpoint: `http://127.0.0.1:${port}/v1` });
+      await expect(rest.domains()).rejects.toThrow("redirected");
+      expect(seen).toEqual([`Bearer ${KEY}`]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("says which key went out when netcup does not take it", async () => {
+    const fetch = async () =>
+      new Response(
+        JSON.stringify({
+          success: false,
+          errors: [
+            { code: "authenticationError", message: "Authentication token was not passed." },
+          ],
+        }),
+        { status: 400 },
+      );
+    await expect(new RestClient(KEY, { fetch }).domains()).rejects.toThrow(
+      "64 characters, ending …kkkk",
+    );
   });
 });
 
