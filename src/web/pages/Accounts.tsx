@@ -19,7 +19,7 @@ import {
 } from "@basis-app/ui";
 import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
 import { useState } from "react";
-import type { AccountInput, AccountView, ContainerView } from "../../shared/types.ts";
+import type { AccountInput, AccountView, ContainerView, KeyCheckView } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
 import { navigate, useLoad, type Loaded } from "../state.ts";
 
@@ -63,7 +63,7 @@ export function AccountsList({
           <ListEntry
             key={a.id}
             title={a.name}
-            id={a.customerNumber}
+            {...(a.customerNumber ? { id: a.customerNumber } : {})}
             tag={<SourceTag texts={texts} account={a} />}
             sub={texts.t("ccp.accounts.domains", {
               count: a.fixedDomains.length + a.domains.length,
@@ -80,6 +80,7 @@ export function AccountsList({
 interface Form {
   name: string;
   customerNumber: string;
+  restApiKey: string;
   apiKey: string;
   apiPassword: string;
   domains: string;
@@ -88,6 +89,7 @@ interface Form {
 const formOf = (a: AccountView | null): Form => ({
   name: a?.name ?? "",
   customerNumber: a?.customerNumber ?? "",
+  restApiKey: "",
   apiKey: "",
   apiPassword: "",
   domains: (a?.domains ?? []).join("\n"),
@@ -146,6 +148,7 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
       name: form.name,
       customerNumber: form.customerNumber,
       domains: form.domains.split(/[\s,;]+/u).filter(Boolean),
+      ...(form.restApiKey ? { restApiKey: form.restApiKey } : {}),
       ...(form.apiKey ? { apiKey: form.apiKey } : {}),
       ...(form.apiPassword ? { apiPassword: form.apiPassword } : {}),
     };
@@ -176,8 +179,16 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
     setChecking(true);
     setMessage(undefined);
     try {
-      await api(`/api/netcup-accounts/${encodeURIComponent(account.id)}/check`, { method: "POST" });
-      setMessage({ tone: "good", text: texts.t("ccp.account.check.ok") });
+      const found = await api<KeyCheckView>(
+        `/api/netcup-accounts/${encodeURIComponent(account.id)}/check`,
+        { method: "POST" },
+      );
+      const parts = [
+        found.rest ? texts.t("ccp.account.check.rest", found.rest) : null,
+        found.ccp ? texts.t("ccp.account.check.ccp") : null,
+        texts.t("ccp.account.check.requests", { count: found.requests }),
+      ];
+      setMessage({ tone: "good", text: parts.filter(Boolean).join(" ") });
     } catch (e) {
       setMessage({ tone: "bad", text: errorText(texts, e) });
     } finally {
@@ -224,12 +235,22 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
               label: texts.t("ccp.account.source"),
               value: <SourceTag texts={texts} account={account} />,
             },
-            { label: texts.t("ccp.account.customerNumber"), value: account.customerNumber },
             {
-              label: texts.t("ccp.account.apiKey"),
-              value: account.apiKey ? <code>{account.apiKey}</code> : status(false),
+              label: texts.t("ccp.account.restApiKey"),
+              value: account.restApiKey ? <code>{account.restApiKey}</code> : status(false),
             },
-            { label: texts.t("ccp.account.apiPassword"), value: status(account.apiPassword) },
+            {
+              label: texts.t("ccp.account.legacy"),
+              value: account.apiKey ? (
+                <>
+                  <code>{account.apiKey}</code> · {account.customerNumber}
+                </>
+              ) : (
+                <Tag tone="muted" small>
+                  {texts.t("ccp.account.legacy.none")}
+                </Tag>
+              ),
+            },
             {
               label: texts.t("ccp.account.scp"),
               value: (
@@ -256,6 +277,19 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
             <small>{texts.t("ccp.account.name.hint")}</small>
           </label>
           <label className="ccp-field">
+            <span>{texts.t("ccp.account.restApiKey")}</span>
+            <input
+              type="password"
+              value={form.restApiKey}
+              onChange={set("restApiKey")}
+              autoComplete="off"
+              placeholder={account?.restApiKey ?? ""}
+            />
+            <small>{texts.t("ccp.account.restApiKey.hint")}</small>
+          </label>
+          <SectionTitle>{texts.t("ccp.account.legacy")}</SectionTitle>
+          <p className="ccp-muted">{texts.t("ccp.account.legacy.lead")}</p>
+          <label className="ccp-field">
             <span>{texts.t("ccp.account.customerNumber")}</span>
             <input
               value={form.customerNumber}
@@ -263,7 +297,6 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
               inputMode="numeric"
               pattern="\d{1,12}"
               autoComplete="off"
-              required
             />
           </label>
           <label className="ccp-field">
@@ -273,7 +306,6 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
               value={form.apiKey}
               onChange={set("apiKey")}
               autoComplete="off"
-              required={isNew}
               placeholder={account?.apiKey ?? ""}
             />
           </label>
@@ -284,7 +316,6 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
               value={form.apiPassword}
               onChange={set("apiPassword")}
               autoComplete="new-password"
-              required={isNew}
               placeholder={account?.apiPassword ? "••••••••" : ""}
             />
             <small>{texts.t(isNew ? "ccp.account.keys.hintNew" : "ccp.account.keys.hint")}</small>
@@ -322,7 +353,7 @@ function AccountForm({ texts, account, onChanged }: PageProps) {
                 ),
               }
             : {})}
-          {...(account && account.apiKey
+          {...(account && (account.apiKey || account.restApiKey)
             ? {
                 extra: (
                   <Button

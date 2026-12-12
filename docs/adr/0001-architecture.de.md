@@ -41,12 +41,13 @@ Jedes Konto hat eigene Kundennummer und Schlüssel. Ein Wechsler in der Leiste �
 
 ### 6. Nur die offiziellen APIs von netcup
 
-| API                    | Wofür                     | Anmeldung                                                                                                  |
-| ---------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| CCP-API (JSON)         | DNS-Zonen und -Einträge   | Kundennummer, API-Key, API-Passwort; Sitzung 15 Minuten, vom Client erneuert und neu geöffnet              |
-| SCP-REST-API (OpenAPI) | Server (nächster Schritt) | OpenID-Connect-Device-Flow; Offline-Refresh-Token, gültig, solange es mindestens alle 30 Tage genutzt wird |
+| API                                     | Wofür                                                          | Anmeldung                                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| REST-API (`api.netcup.com/v1`, OpenAPI) | Domains; DNS von Domains auf CloudDNS (Revisionen, Changesets) | ein API-Key als Bearer-Token, keine Sitzung                                                                |
+| CCP-API (JSON, Legacy)                  | DNS von Domains, die noch nicht auf CloudDNS liegen            | Kundennummer, API-Key, API-Passwort; Sitzung 15 Minuten, vom Client erneuert und neu geöffnet              |
+| SCP-REST-API (OpenAPI)                  | Server (nächster Schritt)                                      | OpenID-Connect-Device-Flow; Offline-Refresh-Token, gültig, solange es mindestens alle 30 Tage genutzt wird |
 
-Domain-Funktionen der CCP-API gibt es nur für Reseller, und es gibt keinen Aufruf, der die Domains eines Kunden auflistet. Darum stehen die Domains eines Kontos in der Konfiguration oder im Panel. Rechnungen, Verträge und Bestellungen haben keine API und bleiben draußen; das CCP auszulesen kommt nicht in Frage.
+Die REST-API listet die Domains eines Kunden mit `isDnsManaged`; nur die auf CloudDNS lassen sich über sie ändern. Pro Domain nimmt das Panel die REST-API, wenn es geht, sonst die CCP-API, bis netcup diese abschaltet. In der REST-API liegen die Einträge in Revisionen: Das Panel zeigt die neueste Revision, die kein Entwurf ist, und schickt eine Änderung als ein Changeset mit `autoCommit` und `strict` (ein geänderter Eintrag wird gelöscht und mit seiner TTL neu angelegt; ein neuer bekommt die TTL, die die meisten Einträge der Zone haben). netcup erlaubt 180 Anfragen pro Minute und Kundenkonto über alle Programme; das Panel zählt seine eigenen pro Konto, stoppt sich bei 120 und wartet eine Minute, nachdem netcup abgelehnt hat. Rechnungen, Verträge und Bestellungen haben keine API und bleiben draußen; das CCP auszulesen kommt nicht in Frage.
 
 ### 7. Demo-Daten
 

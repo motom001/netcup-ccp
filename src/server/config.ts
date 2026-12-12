@@ -12,18 +12,25 @@
  *                           Cloudflare, Quad9, OpenDNS)
  *
  * One customer account:
- *   NETCUP_CUSTOMER_NUMBER, NETCUP_API_KEY, NETCUP_API_PASSWORD, NETCUP_DOMAINS, NETCUP_NAME,
- *   NETCUP_SCP_REFRESH_TOKEN
+ *   NETCUP_API_KEY            key of netcup's REST API (64 characters; domains on CloudDNS)
+ *   NETCUP_CUSTOMER_NUMBER, NETCUP_LEGACY_API_KEY, NETCUP_API_PASSWORD
+ *                             keys of the older CCP API, for domains not on CloudDNS yet; a shorter
+ *                             NETCUP_API_KEY next to NETCUP_API_PASSWORD counts as legacy key too
+ *   NETCUP_DOMAINS, NETCUP_NAME, NETCUP_SCP_REFRESH_TOKEN
  *
  * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
  * with its id in the middle, e.g. NETCUP_PRIVATE_CUSTOMER_NUMBER, NETCUP_FAMILY_API_KEY.
  */
 import { readFileSync } from "node:fs";
+import { isRestKey } from "./netcup/rest.ts";
 
 export interface EnvAccount {
   readonly id: string;
   readonly name: string;
+  /** "" without the CCP API. */
   readonly customerNumber: string;
+  readonly restApiKey: string | null;
+  /** CCP API (legacy). */
   readonly apiKey: string | null;
   readonly apiPassword: string | null;
   readonly domains: readonly string[];
@@ -73,20 +80,28 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
       return null;
     }
   };
-  const customerNumber = get("CUSTOMER_NUMBER");
-  if (!customerNumber) {
-    problems.push(`${prefix}CUSTOMER_NUMBER is missing; account "${id}" is left out.`);
+  const customerNumber = get("CUSTOMER_NUMBER") ?? "";
+  const key = get("API_KEY");
+  const apiPassword = get("API_PASSWORD");
+  let restApiKey: string | null = null;
+  let apiKey = get("LEGACY_API_KEY");
+  if (key && !apiKey && apiPassword && !isRestKey(key)) apiKey = key;
+  else restApiKey = key;
+  if (!restApiKey && !apiKey) {
+    problems.push(`${prefix}API_KEY is missing; account "${id}" is left out.`);
     return null;
   }
-  const apiKey = get("API_KEY");
-  const apiPassword = get("API_PASSWORD");
   if ((apiKey === null) !== (apiPassword === null)) {
-    problems.push(`${prefix}API_KEY and ${prefix}API_PASSWORD belong together.`);
+    problems.push(`${prefix}LEGACY_API_KEY and ${prefix}API_PASSWORD belong together.`);
+  }
+  if (apiKey && !customerNumber) {
+    problems.push(`${prefix}CUSTOMER_NUMBER is missing; the legacy keys of "${id}" are not used.`);
   }
   return {
     id,
     name: get("NAME") ?? id,
     customerNumber,
+    restApiKey,
     apiKey,
     apiPassword,
     domains: splitList(get("DOMAINS")),
@@ -108,7 +123,11 @@ export function readConfig(env: Env = process.env): Config {
       const account = envAccount(env, id, prefix, problems);
       if (account) accounts.push(account);
     }
-  } else if (env.NETCUP_CUSTOMER_NUMBER || env.NETCUP_CUSTOMER_NUMBER_FILE) {
+  } else if (
+    ["CUSTOMER_NUMBER", "API_KEY", "LEGACY_API_KEY"].some(
+      (n) => env[`NETCUP_${n}`] || env[`NETCUP_${n}_FILE`],
+    )
+  ) {
     const account = envAccount(env, "default", "NETCUP_", problems);
     if (account) accounts.push(account);
   }

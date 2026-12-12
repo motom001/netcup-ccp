@@ -7,6 +7,10 @@
  *
  * Secrets stay on the server; the browser sees `AccountView`, with at most the key's last four
  * characters.
+ *
+ * An account has a key of netcup's REST API (one key, for domains on CloudDNS), keys of the older
+ * CCP API (customer number, key and password, for domains on the older name servers), or both. Per
+ * domain the panel takes the REST API when netcup says the domain is on CloudDNS, else the CCP API.
  */
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -14,13 +18,20 @@ import { join } from "node:path";
 import type { AccountInput, AccountSource, AccountView } from "../shared/types.ts";
 import { splitList, type EnvAccount } from "./config.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
+import { RateGuard } from "./netcup/limit.ts";
+import { RestClient, isRestKey } from "./netcup/rest.ts";
 import { DEMO_ACCOUNTS, type DemoAccount } from "./netcup/demo.ts";
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
+import type { RecordChange } from "../shared/dns.ts";
+import type { DnsRecord, DnsZone } from "../shared/types.ts";
 
 export interface StoredAccount {
   readonly id: string;
   readonly name: string;
   readonly customerNumber: string;
+  /** Key of the REST API (missing in files written before it). */
+  readonly restApiKey?: string | null;
+  /** Keys of the CCP API (legacy). */
   readonly apiKey: string | null;
   readonly apiPassword: string | null;
   readonly domains: readonly string[];
@@ -38,6 +49,8 @@ export interface Account {
   readonly name: string;
   readonly customerNumber: string;
   readonly source: AccountSource;
+  readonly restApiKey: string | null;
+  /** CCP API (legacy) key and password. */
   readonly apiKey: string | null;
   readonly apiPassword: string | null;
   readonly scpRefreshToken: string | null;
@@ -65,6 +78,7 @@ export function viewOf(account: Account): AccountView {
     name: account.name,
     customerNumber: account.customerNumber,
     source: account.source,
+    restApiKey: mask(account.restApiKey),
     apiKey: mask(account.apiKey),
     apiPassword: account.apiPassword !== null,
     scp: account.scpRefreshToken !== null,
@@ -82,7 +96,7 @@ function cleanDomains(list: readonly string[]): string[] {
 
 export class Accounts {
   private saved: Saved = { version: 1, accounts: [], extraDomains: {} };
-  private clients = new Map<string, { key: string; client: CcpClient }>();
+  private clientSets = new Map<string, { key: string; clients: Clients }>();
   private demoDns = new Map<string, DemoDns>();
   private writing: Promise<void> = Promise.resolve();
 
@@ -139,6 +153,7 @@ export class Accounts {
         name: e.name,
         customerNumber: e.customerNumber,
         source: "env",
+        restApiKey: e.restApiKey,
         apiKey: e.apiKey,
         apiPassword: e.apiPassword,
         scpRefreshToken: e.scpRefreshToken,
@@ -149,6 +164,7 @@ export class Accounts {
     });
     const stored = this.saved.accounts.map((s): Account => ({
       ...s,
+      restApiKey: s.restApiKey ?? null,
       source: "stored",
       scpRefreshToken: null,
       fixedDomains: [],
@@ -160,6 +176,7 @@ export class Accounts {
           name: d.name,
           customerNumber: d.customerNumber,
           source: "demo",
+          restApiKey: null,
           apiKey: "demo-key-0000",
           apiPassword: "demo",
           scpRefreshToken: "demo",
@@ -185,45 +202,104 @@ export class Accounts {
       }
       return demo;
     }
-    return this.ccp(account);
+    const { rest, ccp } = this.clients(account);
+    return rest || ccp ? new AccountDns(rest, ccp) : null;
   }
 
-  /** The CCP client of an account with keys; one per account, so the session is reused. */
-  ccp(account: Account): CcpClient | null {
-    if (!account.apiKey || !account.apiPassword || account.demo) return null;
-    const key = `${account.customerNumber}\n${account.apiKey}\n${account.apiPassword}`;
-    const known = this.clients.get(account.id);
-    if (known?.key === key) return known.client;
-    const client = new CcpClient(
-      {
-        customerNumber: account.customerNumber,
-        apiKey: account.apiKey,
-        apiPassword: account.apiPassword,
-      },
-      this.fetch ? { fetch: this.fetch } : {},
-    );
-    this.clients.set(account.id, { key, client });
-    return client;
+  /**
+   * The clients of an account with keys; one set per account, so the CCP session is reused, and
+   * one count of requests for both (netcup's limit is per customer account).
+   */
+  clients(account: Account): Clients {
+    if (account.demo) return { rest: null, ccp: null, guard: null };
+    const key = [
+      account.restApiKey,
+      account.customerNumber,
+      account.apiKey,
+      account.apiPassword,
+    ].join("\n");
+    const known = this.clientSets.get(account.id);
+    if (known?.key === key) return known.clients;
+    const guard = known?.clients.guard ?? new RateGuard(this.clock);
+    const options = { guard, ...(this.fetch ? { fetch: this.fetch } : {}) };
+    const clients: Clients = {
+      guard,
+      rest: account.restApiKey ? new RestClient(account.restApiKey, options) : null,
+      ccp:
+        account.apiKey && account.apiPassword && account.customerNumber
+          ? new CcpClient(
+              {
+                customerNumber: account.customerNumber,
+                apiKey: account.apiKey,
+                apiPassword: account.apiPassword,
+              },
+              options,
+            )
+          : null,
+    };
+    this.clientSets.set(account.id, { key, clients });
+    return clients;
+  }
+
+  /** The account's domains: set in the environment or the panel, and those the REST API lists. */
+  async domainsOf(account: Account): Promise<string[]> {
+    const own = [...account.fixedDomains, ...account.domains];
+    const { rest } = this.clients(account);
+    const listed = rest ? (await rest.domains()).map((d) => d.fqdn) : [];
+    return [...new Set([...own, ...listed])].sort();
+  }
+
+  /** Tries the keys: what each API says. */
+  async checkKeys(account: Account): Promise<KeyCheck> {
+    const { rest, ccp, guard } = this.clients(account);
+    if (!rest && !ccp) throw new InputError("error.keys");
+    let restAnswer: KeyCheck["rest"] = null;
+    if (rest) {
+      await rest.check();
+      const domains = await rest.domains();
+      restAnswer = {
+        domains: domains.length,
+        cloudDns: domains.filter((d) => d.isDnsManaged).length,
+      };
+    }
+    if (ccp) await ccp.check();
+    return { rest: restAnswer, ccp: ccp !== null, requests: guard?.count() ?? 0 };
   }
 
   private check(input: AccountInput) {
     const name = input.name?.trim() ?? "";
     const customerNumber = input.customerNumber?.trim() ?? "";
     if (name === "" || name.length > 80) throw new InputError("error.name");
-    if (!/^\d{1,12}$/u.test(customerNumber)) throw new InputError("error.customerNumber");
-    for (const s of [input.apiKey, input.apiPassword]) {
+    if (customerNumber !== "" && !/^\d{1,12}$/u.test(customerNumber)) {
+      throw new InputError("error.customerNumber");
+    }
+    for (const s of [input.restApiKey, input.apiKey, input.apiPassword]) {
       if (s !== undefined && s.length > 200) throw new InputError("error.secret");
     }
     return { name, customerNumber, domains: cleanDomains(input.domains ?? []) };
   }
 
+  /** The keys after a change: empty fields keep what is stored; a REST key in the legacy field moves. */
+  private keysOf(input: AccountInput, before: StoredAccount | null, customerNumber: string) {
+    let restApiKey = input.restApiKey?.trim() || before?.restApiKey || null;
+    let apiKey = input.apiKey?.trim() || before?.apiKey || null;
+    const apiPassword = input.apiPassword?.trim() || before?.apiPassword || null;
+    if (input.apiKey?.trim() && isRestKey(input.apiKey) && !input.apiPassword?.trim()) {
+      restApiKey = input.apiKey.trim();
+      apiKey = before?.apiKey ?? null;
+    }
+    const legacy = apiKey !== null || apiPassword !== null;
+    if (legacy && (!apiKey || !apiPassword)) throw new InputError("error.legacyKeys");
+    if (legacy && customerNumber === "") throw new InputError("error.customerNumber");
+    if (!restApiKey && !legacy) throw new InputError("error.keys");
+    return { restApiKey, apiKey, apiPassword };
+  }
+
   async create(input: AccountInput): Promise<Account> {
     const { name, customerNumber, domains } = this.check(input);
-    const apiKey = input.apiKey?.trim() || null;
-    const apiPassword = input.apiPassword?.trim() || null;
-    if (!apiKey || !apiPassword) throw new InputError("error.keys");
+    const keys = this.keysOf(input, null, customerNumber);
     const id = `a-${randomBytes(5).toString("hex")}`;
-    const account: StoredAccount = { id, name, customerNumber, apiKey, apiPassword, domains };
+    const account: StoredAccount = { id, name, customerNumber, ...keys, domains };
     await this.save({ ...this.saved, accounts: [...this.saved.accounts, account] });
     return this.get(id)!;
   }
@@ -244,17 +320,10 @@ export class Accounts {
       return this.get(id)!;
     }
     const { name, customerNumber, domains } = this.check(input);
+    const before = this.saved.accounts.find((s) => s.id === id) ?? null;
+    const keys = this.keysOf(input, before, customerNumber);
     const accounts = this.saved.accounts.map((s) =>
-      s.id === id
-        ? {
-            ...s,
-            name,
-            customerNumber,
-            domains,
-            apiKey: input.apiKey?.trim() || s.apiKey,
-            apiPassword: input.apiPassword?.trim() || s.apiPassword,
-          }
-        : s,
+      s.id === id ? { ...s, name, customerNumber, domains, ...keys } : s,
     );
     await this.save({ ...this.saved, accounts });
     return this.get(id)!;
@@ -264,7 +333,7 @@ export class Accounts {
     const account = this.get(id);
     if (!account) throw new InputError("error.notFound");
     if (account.source !== "stored") throw new InputError("error.readOnly");
-    this.clients.delete(id);
+    this.clientSets.delete(id);
     await this.save({ ...this.saved, accounts: this.saved.accounts.filter((s) => s.id !== id) });
   }
 
@@ -281,5 +350,55 @@ export class Accounts {
     };
     this.writing = this.writing.then(write, write);
     await this.writing;
+  }
+}
+
+export interface Clients {
+  readonly rest: RestClient | null;
+  readonly ccp: CcpClient | null;
+  readonly guard: RateGuard | null;
+}
+
+export interface KeyCheck {
+  /** REST API: how many domains, and how many of them on CloudDNS. */
+  readonly rest: { readonly domains: number; readonly cloudDns: number } | null;
+  /** The CCP API keys work. */
+  readonly ccp: boolean;
+  /** Requests the panel sent for this account in the last minute. */
+  readonly requests: number;
+}
+
+/** Per domain the REST API when the domain is on CloudDNS, else the CCP API. */
+export class AccountDns implements DnsProvider {
+  private readonly rest: RestClient | null;
+  private readonly ccp: CcpClient | null;
+
+  constructor(rest: RestClient | null, ccp: CcpClient | null) {
+    this.rest = rest;
+    this.ccp = ccp;
+  }
+
+  private async of(domain: string): Promise<DnsProvider> {
+    if (this.rest) {
+      const known = await this.rest.domain(domain);
+      if (known?.isDnsManaged) return this.rest;
+      if (!this.ccp) {
+        throw new InputError(known ? "dns.error.needsLegacy" : "dns.error.notInAccount");
+      }
+    }
+    if (this.ccp) return this.ccp;
+    throw new InputError("error.keys");
+  }
+
+  async zone(domain: string): Promise<DnsZone> {
+    return (await this.of(domain)).zone(domain);
+  }
+
+  async records(domain: string): Promise<DnsRecord[]> {
+    return (await this.of(domain)).records(domain);
+  }
+
+  async update(domain: string, changes: readonly RecordChange[]): Promise<DnsRecord[]> {
+    return (await this.of(domain)).update(domain, changes);
   }
 }

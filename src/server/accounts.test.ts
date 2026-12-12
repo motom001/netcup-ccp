@@ -8,6 +8,7 @@ const env = [
     id: "private",
     name: "Privat",
     customerNumber: "12345",
+    restApiKey: null,
     apiKey: "abcdefgh1234",
     apiPassword: "pw",
     domains: ["example.org"],
@@ -78,7 +79,13 @@ describe("Accounts", () => {
     await expect(accounts.create({ ...base, domains: ["not a domain"] })).rejects.toThrow(
       "error.domain",
     );
-    await expect(accounts.create({ ...base, apiKey: "" })).rejects.toThrow("error.keys");
+    await expect(accounts.create({ ...base, apiKey: "" })).rejects.toThrow("error.legacyKeys");
+    await expect(accounts.create({ ...base, apiKey: "", apiPassword: "" })).rejects.toThrow(
+      "error.keys",
+    );
+    await expect(accounts.create({ ...base, customerNumber: "" })).rejects.toThrow(
+      "error.customerNumber",
+    );
     await expect(accounts.create({ ...base, name: " " })).rejects.toThrow("error.name");
   });
 

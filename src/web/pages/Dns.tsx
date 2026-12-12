@@ -83,19 +83,45 @@ export function ZonePage({
           <Facts
             framed
             rows={[
-              { label: texts.t("ccp.dns.ttl"), value: zone.data.zone.ttl },
-              { label: texts.t("ccp.dns.serial"), value: zone.data.zone.serial },
-              { label: texts.t("ccp.dns.refresh"), value: zone.data.zone.refresh },
-              { label: texts.t("ccp.dns.retry"), value: zone.data.zone.retry },
-              { label: texts.t("ccp.dns.expire"), value: zone.data.zone.expire },
               {
-                label: texts.t("ccp.dns.dnssec"),
+                label: texts.t("ccp.dns.api"),
                 value: (
-                  <Tag tone={zone.data.zone.dnssec ? "good" : "muted"} small dot>
-                    {texts.t(zone.data.zone.dnssec ? "ccp.yes" : "ccp.no")}
+                  <Tag tone={zone.data.zone.api === "ccp" ? "warn" : "info"} small>
+                    {texts.t(`ccp.dns.api.${zone.data.zone.api ?? "ccp"}`)}
                   </Tag>
                 ),
               },
+              ...(zone.data.zone.revision
+                ? [
+                    {
+                      label: texts.t("ccp.dns.revision"),
+                      value: zone.data.zone.revision.state,
+                    },
+                  ]
+                : []),
+              ...(
+                [
+                  ["ccp.dns.ttl", zone.data.zone.ttl],
+                  ["ccp.dns.serial", zone.data.zone.serial],
+                  ["ccp.dns.refresh", zone.data.zone.refresh],
+                  ["ccp.dns.retry", zone.data.zone.retry],
+                  ["ccp.dns.expire", zone.data.zone.expire],
+                ] as const
+              )
+                .filter(([, value]) => value !== "")
+                .map(([label, value]) => ({ label: texts.t(label), value })),
+              ...(zone.data.zone.api === "rest"
+                ? []
+                : [
+                    {
+                      label: texts.t("ccp.dns.dnssec"),
+                      value: (
+                        <Tag tone={zone.data.zone.dnssec ? "good" : "muted"} small dot>
+                          {texts.t(zone.data.zone.dnssec ? "ccp.yes" : "ccp.no")}
+                        </Tag>
+                      ),
+                    },
+                  ]),
             ]}
           />
           {saved && <Notice tone="good">{saved}</Notice>}

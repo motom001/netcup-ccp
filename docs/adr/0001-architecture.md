@@ -41,12 +41,13 @@ Every account has its own customer number and keys. A switcher in the bar above 
 
 ### 6. Only netcup's official APIs
 
-| API                    | Used for              | Sign-in                                                                                     |
-| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------- |
-| CCP API (JSON)         | DNS zones and records | customer number, API key, API password; session 15 min, renewed and re-opened by the client |
-| SCP REST API (OpenAPI) | servers (next step)   | OpenID Connect device flow; offline refresh token, valid while used at least every 30 days  |
+| API                                     | Used for                                                    | Sign-in                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| REST API (`api.netcup.com/v1`, OpenAPI) | domains; DNS of domains on CloudDNS (revisions, changesets) | one API key as bearer token, no session                                                     |
+| CCP API (JSON, legacy)                  | DNS of domains not on CloudDNS yet                          | customer number, API key, API password; session 15 min, renewed and re-opened by the client |
+| SCP REST API (OpenAPI)                  | servers (next step)                                         | OpenID Connect device flow; offline refresh token, valid while used at least every 30 days  |
 
-Domain functions of the CCP API are for resellers only, and it has no call that lists a customer's domains, so the domains of an account are listed in the configuration or in the panel. Invoices, contracts and orders have no API and stay out; scraping the CCP is not an option.
+The REST API lists a customer's domains with `isDnsManaged`; only those on CloudDNS can be changed through it. Per domain the panel takes the REST API when it can and the CCP API otherwise, until netcup switches the CCP API off. On the REST API the records live in revisions: the panel shows the newest revision that is not a draft, and sends a change as one changeset with `autoCommit` and `strict` (a changed record is deleted and created anew with its TTL; a new one gets the TTL most records of the zone have). netcup allows 180 requests per minute per customer account over all programs; the panel counts its own per account, stops itself at 120, and waits a minute after netcup refused. Invoices, contracts and orders have no API and stay out; scraping the CCP is not an option.
 
 ### 7. Demo data
 

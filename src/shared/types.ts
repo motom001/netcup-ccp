@@ -9,7 +9,9 @@ export interface AccountView {
   readonly name: string;
   readonly customerNumber: string;
   readonly source: AccountSource;
-  /** The API key's last four characters, e.g. "••••3f9a"; `null` = none. */
+  /** Key of netcup's REST API, as its last four characters, e.g. "••••3f9a"; `null` = none. */
+  readonly restApiKey: string | null;
+  /** Key of the CCP API (legacy), the same way. */
   readonly apiKey: string | null;
   readonly apiPassword: boolean;
   /** A refresh token for the server control panel (SCP) is set. */
@@ -23,8 +25,10 @@ export interface AccountView {
 /** What the browser sends to create or change an account kept by the panel. */
 export interface AccountInput {
   readonly name: string;
+  /** Needed with the CCP API (legacy) only. */
   readonly customerNumber: string;
   /** Empty or missing = keep the one stored. */
+  readonly restApiKey?: string;
   readonly apiKey?: string;
   readonly apiPassword?: string;
   readonly domains: readonly string[];
@@ -61,7 +65,13 @@ export interface DnsZone {
   readonly retry: string;
   readonly expire: string;
   readonly dnssec: boolean;
+  /** Which netcup API serves the zone: the CCP API (legacy), the REST API (CloudDNS) or demo data. */
+  readonly api?: DnsApi;
+  /** REST API: the revision holding the records shown. */
+  readonly revision?: { readonly id: string; readonly state: string };
 }
+
+export type DnsApi = "ccp" | "rest" | "demo";
 
 export interface DnsRecord {
   readonly id: string;
@@ -70,6 +80,10 @@ export interface DnsRecord {
   readonly priority: string;
   readonly destination: string;
   readonly state: string;
+  /** Seconds; REST API only ("" or missing = the zone's TTL). */
+  readonly ttl?: string;
+  /** REST API: netcup does not let this record be changed (e.g. its own NS records). */
+  readonly immutable?: boolean;
 }
 
 export interface ZoneAnswer {
@@ -162,4 +176,11 @@ export interface ZoneStatus {
   readonly changedAt: string | null;
   readonly latestEverywhere: string | null;
   readonly sets: readonly RecordSetStatus[];
+}
+
+/** What "Test connection" found. */
+export interface KeyCheckView {
+  readonly rest: { readonly domains: number; readonly cloudDns: number } | null;
+  readonly ccp: boolean;
+  readonly requests: number;
 }

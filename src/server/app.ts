@@ -11,6 +11,7 @@ import type {
   ContainerView,
   DnsPreview,
   ZoneStatus,
+  KeyCheckView,
   ServersAnswer,
   SessionView,
   ZoneAnswer,
@@ -29,6 +30,7 @@ import { NodeLookup, type Lookup } from "./dnscheck/lookup.ts";
 import { DEFAULT_RESOLVERS, zoneStatus, type LastChange } from "./dnscheck/status.ts";
 import type { Config } from "./config.ts";
 import { CcpError } from "./netcup/ccp.ts";
+import { RateLimited } from "./netcup/limit.ts";
 import type { SignIn } from "./signin.ts";
 import type { StorageProblem } from "./storage.ts";
 
@@ -90,6 +92,14 @@ function recordsFrom(value: unknown): RecordInput[] {
 }
 
 /** Compares what the browser wants with the records at netcup right now. */
+/** netcup is asked for a zone in the DNS status at most this often. */
+const SEEN_MS = 20_000;
+
+async function zoneOf(dns: DnsProvider, domain: string): Promise<ZoneAnswer> {
+  const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
+  return { zone, records };
+}
+
 async function planOf(dns: DnsProvider, domain: string, value: unknown) {
   const wanted = recordsFrom(value);
   const problems = wanted.flatMap((r, index) => {
@@ -99,6 +109,9 @@ async function planOf(dns: DnsProvider, domain: string, value: unknown) {
   const current = await dns.records(domain);
   const changes = changesOf(current, wanted);
   if (!changes) throw new InputError("dns.error.unknownRecord");
+  if (changes.some((c) => c.kind !== "add" && c.before.immutable)) {
+    throw new InputError("dns.error.immutable");
+  }
   return { changes, problems, basis: fingerprint(current) };
 }
 
@@ -116,6 +129,8 @@ export function createApp(options: {
   const lookup = options.lookup ?? new NodeLookup();
   const clock = options.clock ?? Date.now;
   const resolvers = options.config.resolvers ?? DEFAULT_RESOLVERS;
+  /** What netcup said last per account and zone, so the DNS status does not ask it every time. */
+  const seen = new Map<string, { at: number; answer: ZoneAnswer }>();
   /** The last change sent per account and zone, for the DNS status (in memory). */
   const lastChanges = new Map<
     string,
@@ -298,18 +313,18 @@ export function createApp(options: {
         }
         if (parts.length === 3 && parts[2] === "check" && method === "POST") {
           const account = accountOr404(parts[1]!);
-          if (account.demo) return json({ ok: true });
-          const client = accounts.ccp(account);
-          if (!client) throw new InputError("error.keys");
-          await client.check();
-          return json({ ok: true });
+          if (account.demo)
+            return json({ rest: null, ccp: true, requests: 0 } satisfies KeyCheckView);
+          return json((await accounts.checkKeys(account)) satisfies KeyCheckView);
         }
         break;
       }
       case "dns": {
         const account = parts[1] ? accountOr404(parts[1]) : null;
         if (!account) break;
-        const domains = [...account.fixedDomains, ...account.domains].sort();
+        const domains = account.demo
+          ? [...account.fixedDomains, ...account.domains].sort()
+          : await accounts.domainsOf(account);
         if (parts.length === 2 && method === "GET") return json({ domains });
         if (parts.length < 3) break;
         const domain = decodeURIComponent(parts[2]!).toLowerCase();
@@ -318,12 +333,19 @@ export function createApp(options: {
         }
         const dns = accounts.dns(account);
         if (!dns) throw new InputError("error.keys");
+        const cacheKey = `${account.id}/${domain}`;
         if (parts.length === 3 && method === "GET") {
-          const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
-          return json({ zone, records } satisfies ZoneAnswer);
+          const answer = await zoneOf(dns, domain);
+          seen.set(cacheKey, { at: clock(), answer });
+          return json(answer);
         }
         if (parts.length === 4 && method === "GET" && parts[3] === "status") {
-          const [zone, records] = await Promise.all([dns.zone(domain), dns.records(domain)]);
+          // What netcup says is asked again at most every SEEN_MS; the DNS servers every time.
+          const known = seen.get(cacheKey);
+          const fresh =
+            known && known.at > clock() - SEEN_MS ? known.answer : await zoneOf(dns, domain);
+          if (fresh !== known?.answer) seen.set(cacheKey, { at: clock(), answer: fresh });
+          const { zone, records } = fresh;
           const last = lastChanges.get(`${account.id}/${domain}`) ?? null;
           const demo = dns instanceof DemoDns ? dns : null;
           const status = await zoneStatus({
@@ -356,6 +378,7 @@ export function createApp(options: {
           if (plan.problems.length > 0) throw new InputError("dns.error.invalid");
           if (plan.changes.length === 0) throw new InputError("dns.error.nothing");
           console.log(`DNS ${account.id} ${domain}: ${plan.changes.map((c) => c.kind).join(", ")}`);
+          seen.delete(`${account.id}/${domain}`);
           const after = await dns.update(domain, plan.changes);
           const setKey = (r: { hostname: string; type: string }) =>
             `${r.hostname.toLowerCase()} ${r.type.toUpperCase()}`;
@@ -418,6 +441,17 @@ export function createApp(options: {
     } catch (error) {
       if (error instanceof InputError) {
         return fail(error.key === "error.notFound" ? 404 : 400, error.key);
+      }
+      if (error instanceof RateLimited) {
+        return json(
+          {
+            error: "error.rateLimited",
+            detail: error.message,
+            own: error.own,
+            seconds: error.seconds,
+          },
+          429,
+        );
       }
       if (error instanceof CcpError) return fail(502, "error.netcup", error.message);
       console.error(error);

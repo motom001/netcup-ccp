@@ -56,7 +56,7 @@ export class DemoDns implements DnsProvider {
   }
 
   async zone(domain: string): Promise<DnsZone> {
-    return { ...this.get(domain).zone };
+    return { ...this.get(domain).zone, api: "demo" };
   }
 
   async records(domain: string): Promise<DnsRecord[]> {

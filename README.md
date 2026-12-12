@@ -6,7 +6,7 @@ Your own panel for netcup, in one Docker container: DNS zones and records, serve
 
 ![The panel with demo data: DNS zone with its records](docs/screenshots/dns.png)
 
-> **Status:** first MVP. DNS records can be changed with a preview and followed until they are seen worldwide, servers show demo data only, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
+> **Status:** first MVP. DNS records can be changed with a preview and followed until they are seen worldwide, DNS works through the new REST API and the legacy API, the sign-in is a stand-in until `@basis-app/server` is on npm. Not affiliated with netcup.
 
 ## Try it with made-up data
 
@@ -18,18 +18,23 @@ Open http://localhost:8080. Two made-up customer accounts appear; switch between
 
 ## Run it with your accounts
 
-API key and API password are created in the netcup CCP under _Master data → API_.
+Create an API key in the netcup CCP under _Master data → API → API keys_. That one key is enough for netcup's REST API: the panel lists the account's domains itself and changes the DNS records of every domain on netcup's **CloudDNS**.
+
+Domains still on netcup's older name servers can only be changed through the **legacy API** (customer number, legacy API key and API password, under _Legacy API keys_). netcup plans to switch it off; until then, give both and the panel picks the right API per domain. The zone page shows which one it used.
 
 ```sh
 docker run -d --name netcup-ccp -p 127.0.0.1:8080:8080 --read-only \
   -e ADMIN_PASSWORD_FILE=/run/secrets/admin_password \
-  -e NETCUP_CUSTOMER_NUMBER=10001 \
   -e NETCUP_API_KEY_FILE=/run/secrets/api_key \
-  -e NETCUP_API_PASSWORD_FILE=/run/secrets/api_password \
-  -e NETCUP_DOMAINS=example.org,example.net \
   -v "$PWD/secrets:/run/secrets:ro" \
   ghcr.io/motom001/netcup-ccp:next
 ```
+
+With the legacy API as well, add `NETCUP_CUSTOMER_NUMBER=10001`, `NETCUP_LEGACY_API_KEY_FILE=…` and `NETCUP_API_PASSWORD_FILE=…`.
+
+![Customer account with API key and optional legacy API (demo)](docs/screenshots/account-form.png)
+
+netcup allows 180 requests per minute per customer account, counted over every program using its keys. The panel keeps well below that (at most 120 of its own), asks netcup for a zone's records at most every 20 s while the DNS status runs, and after netcup has refused because of the limit it waits a minute instead of asking again. "Test connection" says how many requests the panel itself sent in the last minute.
 
 For several accounts and docker compose see [compose.example.yml](compose.example.yml).
 
@@ -41,19 +46,20 @@ Mount a folder at `/data` (`-v /volume1/docker/netcup-ccp:/data`); the panel the
 
 Every secret may also come from a file: add `_FILE` to its name and give the path.
 
-| Variable                                | Meaning                                                                                              |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `PORT`                                  | default `8080`                                                                                       |
-| `ADMIN_PASSWORD`                        | sign-in for the panel; without it the panel is open (the overview warns)                             |
-| `PUID`, `PGID`                          | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000  |
-| `DATA_DIR`                              | where accounts and domains set up in the panel are kept; without it the container is ephemeral       |
-| `NETCUP_DEMO`                           | `true` adds two made-up accounts                                                                     |
-| `NETCUP_CUSTOMER_NUMBER`                | one customer account                                                                                 |
-| `NETCUP_API_KEY`, `NETCUP_API_PASSWORD` | its CCP API keys                                                                                     |
-| `NETCUP_DOMAINS`                        | its domains, comma-separated (netcup lists domains only for resellers)                               |
-| `NETCUP_NAME`                           | name in the account switcher                                                                         |
-| `NETCUP_ACCOUNTS`                       | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
-| `DNS_RESOLVERS`                         | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)  |
+| Variable                                       | Meaning                                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `PORT`                                         | default `8080`                                                                                       |
+| `ADMIN_PASSWORD`                               | sign-in for the panel; without it the panel is open (the overview warns)                             |
+| `PUID`, `PGID`                                 | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000  |
+| `DATA_DIR`                                     | where accounts and domains set up in the panel are kept; without it the container is ephemeral       |
+| `NETCUP_DEMO`                                  | `true` adds two made-up accounts                                                                     |
+| `NETCUP_API_KEY`                               | one customer account: its key of the REST API (64 characters)                                        |
+| `NETCUP_CUSTOMER_NUMBER`                       | its customer number (legacy API only)                                                                |
+| `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | its legacy API keys; a shorter `NETCUP_API_KEY` next to `NETCUP_API_PASSWORD` counts as legacy key   |
+| `NETCUP_DOMAINS`                               | more domains, comma-separated (the REST API lists the account's domains itself)                      |
+| `NETCUP_NAME`                                  | name in the account switcher                                                                         |
+| `NETCUP_ACCOUNTS`                              | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` … |
+| `DNS_RESOLVERS`                                | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)  |
 
 Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
 
