@@ -46,24 +46,24 @@ Mount a folder at `/data` (`-v /volume1/docker/netcup-ccp:/data`); the panel the
 
 Every secret may also come from a file: add `_FILE` to its name and give the path.
 
-| Variable                                       | Meaning                                                                                                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                                         | default `8080`                                                                                                                         |
-| `ADMIN_PASSWORD`                               | sign-in for the panel; without it the panel is open (the overview warns)                                                               |
-| `PUID`, `PGID`                                 | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000                                    |
-| `DATA_DIR`                                     | where accounts and domains set up in the panel are kept; without it the container is ephemeral                                         |
-| `NETCUP_DEMO`                                  | `true` adds two made-up accounts                                                                                                       |
-| `NETCUP_API_KEY`                               | one customer account: its key of the REST API (64 characters)                                                                          |
-| `NETCUP_CUSTOMER_NUMBER`                       | its customer number (legacy API only)                                                                                                  |
-| `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | its legacy API keys; a shorter `NETCUP_API_KEY` next to `NETCUP_API_PASSWORD` counts as legacy key                                     |
-| `NETCUP_DOMAINS`                               | more domains, comma-separated (the REST API lists the account's domains itself)                                                        |
-| `NETCUP_NAME`                                  | name in the account switcher                                                                                                           |
-| `NETCUP_SCP_REFRESH_TOKEN`                     | an SCP offline token instead of connecting in the panel (the panel keeps newer ones it gets)                                           |
-| `NETCUP_ACCOUNTS`                              | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                                   |
-| `DNS_RESOLVERS`                                | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)                                    |
-| `NETCUP_SITES`                                 | websites to watch, comma-separated (`https://` when no scheme is given); more can be added in the panel                                |
-| `SITE_CHECK_MINUTES`                           | minutes between website checks, default `15`; `0` checks only on demand                                                                |
-| `NETCUP_WEB_PLESK_URL`, `_USER`, `_PASSWORD`   | the web hosting's Plesk for the web (and `NETCUP_MAIL_PLESK_…` for mail): address and, optionally, login; can also be set in the panel |
+| Variable                                       | Meaning                                                                                                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                         | default `8080`                                                                                                                                                                                        |
+| `ADMIN_PASSWORD`                               | sign-in for the panel; without it the panel is open (the overview warns)                                                                                                                              |
+| `PUID`, `PGID`                                 | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000                                                                                                   |
+| `DATA_DIR`                                     | where accounts and domains set up in the panel are kept; without it the container is ephemeral                                                                                                        |
+| `NETCUP_DEMO`                                  | `true` adds two made-up accounts                                                                                                                                                                      |
+| `NETCUP_API_KEY`                               | one customer account: its key of the REST API (64 characters)                                                                                                                                         |
+| `NETCUP_CUSTOMER_NUMBER`                       | its customer number (legacy API only)                                                                                                                                                                 |
+| `NETCUP_LEGACY_API_KEY`, `NETCUP_API_PASSWORD` | its legacy API keys; a shorter `NETCUP_API_KEY` next to `NETCUP_API_PASSWORD` counts as legacy key                                                                                                    |
+| `NETCUP_DOMAINS`                               | more domains, comma-separated (the REST API lists the account's domains itself)                                                                                                                       |
+| `NETCUP_NAME`                                  | name in the account switcher                                                                                                                                                                          |
+| `NETCUP_SCP_REFRESH_TOKEN`                     | an SCP offline token instead of connecting in the panel (the panel keeps newer ones it gets)                                                                                                          |
+| `NETCUP_ACCOUNTS`                              | several accounts: `private,family`, then `NETCUP_PRIVATE_CUSTOMER_NUMBER`, `NETCUP_FAMILY_API_KEY` …                                                                                                  |
+| `DNS_RESOLVERS`                                | public resolvers the DNS status asks, `Name=address,…` (default Google, Cloudflare, Quad9, OpenDNS)                                                                                                   |
+| `NETCUP_SITES`                                 | websites to watch, comma-separated (`https://` when no scheme is given); more can be added in the panel                                                                                               |
+| `SITE_CHECK_MINUTES`                           | minutes between website checks, default `15`; `0` checks only on demand                                                                                                                               |
+| `NETCUP_WEB_PLESK_URL`, `_USER`, `_PASSWORD`   | the web hosting's Plesk for the web (and `NETCUP_MAIL_PLESK_…` for mail): address and, optionally, login; `_PACKAGES` = `Name=id,…` for several packages with one login; can also be set in the panel |
 
 Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
 
@@ -113,7 +113,7 @@ The token stays valid as long as it is used at least every 30 days; the panel us
 
 netcup's web hosting has no API (the Plesk API is blocked), so "Web hosting" gives links instead: Web Plesk and Mail Plesk per account (the address of your Plesk sign-in page, set in the panel or as `NETCUP_WEB_PLESK_URL` / `NETCUP_MAIL_PLESK_URL`), and netcup's CCP and SCP.
 
-The CCP's own direct sign-in (`rsession_init.php` with a session netcup creates) cannot be rebuilt. Instead the panel can keep a Plesk login and sign you in by posting Plesk's login form (`login_up.php`): "Open signed in" asks the container for a one-time page, valid for one minute and served once, which sends user name and password straight on to Plesk. The password is never in the account view, only inside that page. Without a login kept, "Open" just opens Plesk's sign-in page.
+The CCP's own direct sign-in (`rsession_init.php` with a session netcup creates) cannot be rebuilt. Instead the panel can keep a Plesk login and sign you in by posting Plesk's login form (`login_up.php`): "Open signed in" asks the container for a one-time page, valid for one minute and served once, which sends user name and password straight on to Plesk. The password is never in the account view, only inside that page. Without a login kept, "Open" just opens Plesk's sign-in page. Several hosting packages with the same login are separate Plesk accounts the login can switch between: list them as `Name=id` (the id is in the CCP's auto-login link after `/switch/id/`), and each gets its own button that switches to its account after the login (`success_redirect_url=/smb/account/switch/id/<id>`).
 
 ![Web hosting (demo)](docs/screenshots/hosting.png)
 

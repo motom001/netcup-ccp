@@ -77,6 +77,10 @@ describe("the panel's API", () => {
         kind: "web",
         url: "https://web.example.net:8443/",
         user: "demo",
+        packages: [
+          { name: "Webhosting 1", id: "101" },
+          { name: "Webhosting 2", id: "102" },
+        ],
         password: true,
         fixed: true,
       },
@@ -84,6 +88,7 @@ describe("the panel's API", () => {
         kind: "mail",
         url: "https://mail.example.net:8443/",
         user: null,
+        packages: [],
         password: false,
         fixed: true,
       },
@@ -95,6 +100,14 @@ describe("the panel's API", () => {
     const page = await handle(get(path));
     expect(await page.text()).toContain("https://web.example.net:8443/login_up.php");
     expect((await handle(get(path))).status).toBe(410);
+    const second = await (
+      await handle(send("/api/hosting/demo-private/web/login", "POST", { package: "102" }))
+    ).json();
+    expect(await (await handle(get(second.path))).text()).toContain("/smb/account/switch/id/102");
+    expect(
+      (await handle(send("/api/hosting/demo-private/web/login", "POST", { package: "999" })))
+        .status,
+    ).toBe(404);
     expect((await handle(send("/api/hosting/demo-private/mail/login", "POST", {}))).status).toBe(
       400,
     );
@@ -105,6 +118,7 @@ describe("the panel's API", () => {
           url: "mail.example.com:8443",
           user: "postmaster",
           password: "secret",
+          packages: [{ name: "Mail", id: "7" }],
         }),
       )
     ).json();
@@ -112,6 +126,7 @@ describe("the panel's API", () => {
       kind: "mail",
       url: "https://mail.example.com:8443/",
       user: "postmaster",
+      packages: [{ name: "Mail", id: "7" }],
       password: true,
       fixed: false,
     });
@@ -127,9 +142,17 @@ describe("the panel's API", () => {
       NETCUP_WEB_PLESK_URL: "web.example.org:8443",
       NETCUP_WEB_PLESK_USER: "web1",
       NETCUP_WEB_PLESK_PASSWORD: "pw",
+      NETCUP_WEB_PLESK_PACKAGES: "Web 1=11, Web 2=12",
     });
     const view = await (await handle(get("/api/hosting/default"))).json();
-    expect(view.plesks[0]).toMatchObject({ url: "https://web.example.org:8443/", fixed: true });
+    expect(view.plesks[0]).toMatchObject({
+      url: "https://web.example.org:8443/",
+      fixed: true,
+      packages: [
+        { name: "Web 1", id: "11" },
+        { name: "Web 2", id: "12" },
+      ],
+    });
     expect(
       (await handle(send("/api/hosting/default/web", "PUT", { url: "other.example.org" }))).status,
     ).toBe(400);

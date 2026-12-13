@@ -35,7 +35,7 @@ import {
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 import { DemoLookup } from "./dnscheck/demo.ts";
 import { mailCheck } from "./dnscheck/mail.ts";
-import { PLESK_KINDS, PleskLogins } from "./hosting.ts";
+import { PLESK_KINDS, PleskLogins, afterLogin } from "./hosting.ts";
 import { DemoProbe } from "./sites/demo.ts";
 import { SiteMonitor, type SiteOwner } from "./sites/monitor.ts";
 import { NodeProbe, type Probe } from "./sites/probe.ts";
@@ -425,6 +425,7 @@ export function createApp(options: {
             kind,
             url: of.plesk[kind].url,
             user: of.plesk[kind].user,
+            packages: of.plesk[kind].packages,
             password: of.plesk[kind].password !== null,
             fixed: of.plesk[kind].fixed,
           })),
@@ -437,10 +438,22 @@ export function createApp(options: {
           return json(view(await accounts.setPlesk(account.id, kind, input)));
         }
         if (parts.length === 4 && parts[3] === "login" && method === "POST") {
-          const { url, user, password } = account.plesk[kind];
+          const { url, user, password, packages } = account.plesk[kind];
           if (!url || !user || !password) throw new InputError("error.pleskLogin");
-          console.log(`Plesk sign-in ${account.id} ${kind}`);
-          return json({ path: `/api/hosting-login/${pleskLogins.issue(url, user, password)}` });
+          const { package: wanted } = await body<{ package?: unknown }>(request);
+          const chosen =
+            wanted === undefined || wanted === null
+              ? null
+              : (packages.find((p) => p.id === wanted) ?? null);
+          if (wanted != null && !chosen) throw new InputError("error.notFound");
+          console.log(`Plesk sign-in ${account.id} ${kind}${chosen ? ` ${chosen.id}` : ""}`);
+          const token = pleskLogins.issue(
+            url,
+            user,
+            password,
+            afterLogin(kind, chosen?.id ?? null),
+          );
+          return json({ path: `/api/hosting-login/${token}` });
         }
         break;
       }

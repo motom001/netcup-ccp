@@ -14,6 +14,19 @@ const NETCUP_LINKS = [
   { key: "hosting.scp", href: "https://www.servercontrolpanel.de/" },
 ] as const;
 
+const packagesText = (plesk: PleskView) =>
+  plesk.packages.map((p) => `${p.name}=${p.id}`).join("\n");
+
+/** Lines "Name=ID"; the server says when one is not valid. */
+const parsePackages = (text: string) =>
+  text
+    .split(/\n+/u)
+    .filter((l) => l.trim() !== "")
+    .map((l) => {
+      const at = l.lastIndexOf("=");
+      return at < 0 ? { name: l, id: "" } : { name: l.slice(0, at), id: l.slice(at + 1) };
+    });
+
 function PleskCard({
   texts,
   base,
@@ -29,12 +42,14 @@ function PleskCard({
   const [url, setUrl] = useState(plesk.url ?? "");
   const [user, setUser] = useState(plesk.user ?? "");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"save" | "login" | null>(null);
+  const [packages, setPackages] = useState(packagesText(plesk));
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setUrl(plesk.url ?? "");
     setUser(plesk.user ?? "");
-  }, [plesk.url, plesk.user]);
+    setPackages(packagesText(plesk));
+  }, [plesk]);
 
   const save = async (forgetPassword = false) => {
     setBusy("save");
@@ -43,7 +58,7 @@ function PleskCard({
       onChanged(
         await api<HostingView>(`${base}/${plesk.kind}`, {
           method: "PUT",
-          body: { url, user, password, forgetPassword },
+          body: { url, user, password, forgetPassword, packages: parsePackages(packages) },
         }),
       );
       setPassword("");
@@ -55,14 +70,15 @@ function PleskCard({
     }
   };
 
-  const signIn = async () => {
+  const signIn = async (pkg: string | null) => {
     // The window opens right away, or the browser blocks it as a pop-up.
     const tab = window.open("", "_blank");
-    setBusy("login");
+    setBusy(pkg ?? "login");
     setError(null);
     try {
       const { path } = await api<{ path: string }>(`${base}/${plesk.kind}/login`, {
         method: "POST",
+        body: { package: pkg },
       });
       if (tab) {
         tab.opener = null;
@@ -79,6 +95,7 @@ function PleskCard({
   };
 
   const title = texts.t(`hosting.plesk.${plesk.kind}`);
+  const canSignIn = plesk.user !== null && plesk.password;
   return (
     <Card>
       <SectionTitle
@@ -104,13 +121,36 @@ function PleskCard({
               ? texts.t("hosting.login.kept", { user: plesk.user })
               : texts.t("hosting.login.none")}
           </p>
+          {canSignIn && plesk.packages.length > 0 && (
+            <ul className="ccp-packages">
+              {plesk.packages.map((p) => (
+                <li key={p.id}>
+                  <span>
+                    {p.name}{" "}
+                    <span className="ccp-muted">
+                      · {texts.t("hosting.package.id", { id: p.id })}
+                    </span>
+                  </span>
+                  <Button
+                    kind="primary"
+                    small
+                    busy={busy === p.id}
+                    busyText={texts.t("hosting.signingIn")}
+                    onClick={() => void signIn(p.id)}
+                  >
+                    {texts.t("hosting.signIn")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
           <ButtonRow>
-            {plesk.user && plesk.password && (
+            {canSignIn && plesk.packages.length === 0 && (
               <Button
                 kind="primary"
                 busy={busy === "login"}
                 busyText={texts.t("hosting.signingIn")}
-                onClick={() => void signIn()}
+                onClick={() => void signIn(null)}
               >
                 {texts.t("hosting.signIn")}
               </Button>
@@ -165,6 +205,17 @@ function PleskCard({
               autoComplete="new-password"
             />
             <small>{texts.t("hosting.password.hint")}</small>
+          </label>
+          <label className="ccp-field">
+            <span>{texts.t("hosting.packages")}</span>
+            <textarea
+              rows={3}
+              value={packages}
+              onChange={(e) => setPackages(e.target.value)}
+              placeholder={"Webhosting 1=12345\nWebhosting 2=12346"}
+              spellCheck={false}
+            />
+            <small>{texts.t("hosting.packages.hint")}</small>
           </label>
           <ButtonRow>
             <Button kind="primary" type="submit" busy={busy === "save"}>

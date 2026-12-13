@@ -15,7 +15,17 @@ export interface DemoAccount {
   readonly sites: readonly string[];
   /** Made-up Plesk addresses of the web hosting. */
   readonly plesk: Readonly<
-    Partial<Record<"web" | "mail", { url: string; user: string | null; password: string | null }>>
+    Partial<
+      Record<
+        "web" | "mail",
+        {
+          url: string;
+          user: string | null;
+          password: string | null;
+          packages: readonly { name: string; id: string }[];
+        }
+      >
+    >
   >;
 }
 
@@ -70,8 +80,16 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     },
     sites: ["https://example.org/", "https://www.example.net/"],
     plesk: {
-      web: { url: "https://web.example.net:8443/", user: "demo", password: "demo" },
-      mail: { url: "https://mail.example.net:8443/", user: null, password: null },
+      web: {
+        url: "https://web.example.net:8443/",
+        user: "demo",
+        password: "demo",
+        packages: [
+          { name: "Webhosting 1", id: "101" },
+          { name: "Webhosting 2", id: "102" },
+        ],
+      },
+      mail: { url: "https://mail.example.net:8443/", user: null, password: null, packages: [] },
     },
     servers: [
       {

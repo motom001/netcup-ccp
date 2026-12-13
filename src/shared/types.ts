@@ -279,6 +279,8 @@ export interface PleskView {
   /** Address of the Plesk, e.g. "https://host.example.net:8443/"; `null` = not set. */
   readonly url: string | null;
   readonly user: string | null;
+  /** Hosting packages: Plesk accounts the same login can switch to. */
+  readonly packages: readonly { readonly name: string; readonly id: string }[];
   /** A password is kept, so the panel can sign in. */
   readonly password: boolean;
   /** Set in the environment: not changeable in the panel. */
@@ -293,6 +295,7 @@ export interface HostingView {
 export interface PleskInput {
   readonly url: string;
   readonly user: string;
+  readonly packages?: readonly { readonly name: string; readonly id: string }[];
   readonly password?: string;
   /** Forget the password. */
   readonly forgetPassword?: boolean;

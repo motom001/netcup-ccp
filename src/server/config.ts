@@ -19,7 +19,8 @@
  *                             NETCUP_API_KEY next to NETCUP_API_PASSWORD counts as legacy key too
  *   NETCUP_DOMAINS, NETCUP_NAME, NETCUP_SCP_REFRESH_TOKEN
  *   NETCUP_WEB_PLESK_URL, NETCUP_WEB_PLESK_USER, NETCUP_WEB_PLESK_PASSWORD (and MAIL_ for the
- *                             mail Plesk): links to the web hosting's Plesk, and its login
+ *                             mail Plesk): links to the web hosting's Plesk, and its login;
+ *                             NETCUP_WEB_PLESK_PACKAGES "Name=id,…" for several subscriptions
  *   NETCUP_SITES              websites to watch (addresses or host names, https:// by default)
  *
  * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
@@ -28,13 +29,14 @@
 import { readFileSync } from "node:fs";
 import { isRestKey } from "./netcup/rest.ts";
 import { MAX_SITES, siteUrl, splitSites } from "./sites/url.ts";
-import { PLESK_KINDS, pleskUrl } from "./hosting.ts";
+import { PLESK_KINDS, parsePackages, pleskUrl, type PleskPackage } from "./hosting.ts";
 import type { PleskKind } from "../shared/types.ts";
 
 export interface EnvPlesk {
   readonly url: string;
   readonly user: string | null;
   readonly password: string | null;
+  readonly packages: readonly PleskPackage[];
 }
 
 export interface EnvAccount {
@@ -145,7 +147,26 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
           problems.push(`${prefix}${name}URL is not an https address of a host.`);
           return [];
         }
-        return [[kind, { url, user: get(`${name}USER`), password: get(`${name}PASSWORD`) }]];
+        const listed = (get(`${name}PACKAGES`) ?? "")
+          .split(/[,;\n]+/u)
+          .filter((p) => p.trim() !== "")
+          .map((p) => {
+            const [n = "", id = ""] = p.split("=", 2);
+            return { name: n, id };
+          });
+        const packages = parsePackages(listed);
+        if (!packages) problems.push(`${prefix}${name}PACKAGES is not "Name=id,…".`);
+        return [
+          [
+            kind,
+            {
+              url,
+              user: get(`${name}USER`),
+              password: get(`${name}PASSWORD`),
+              packages: packages ?? [],
+            },
+          ],
+        ];
       }),
     ),
   };

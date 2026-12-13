@@ -329,6 +329,10 @@ const de: Dictionary = {
   "hosting.password.hint":
     "Bleibt im Container. Nur beim Anmelden steckt es einmal in einer Seite, die direkt an Plesk weiterschickt.",
   "hosting.password.forget": "Passwort vergessen",
+  "hosting.packages": "Pakete (optional)",
+  "hosting.packages.hint":
+    "Mehrere Pakete mit demselben Login: eine Zeile pro Paket, Name=ID. Die ID steht im Auto-Login-Link des CCP hinter „/switch/id/“. Nach der Anmeldung wechselt Plesk in das Konto dieses Pakets.",
+  "hosting.package.id": "ID {id}",
   "hosting.save": "Speichern",
   "hosting.cancel": "Abbrechen",
   "hosting.netcup": "Bei netcup",
@@ -338,6 +342,7 @@ const de: Dictionary = {
     "Die Direktanmeldung des CCP nutzt eine Sitzung, die netcup selbst erzeugt. Das lässt sich ohne API nicht nachbauen, deshalb meldet sich das Panel mit deinem Plesk-Login an.",
   "error.pleskUrl": "Das ist keine https-Adresse eines Servers.",
   "error.pleskLogin": "Für diesen Plesk sind Benutzername und Passwort nicht hinterlegt.",
+  "error.pleskPackages": "Jede Paket-Zeile braucht die Form Name=ID (nur Ziffern), höchstens 20.",
   "error.domain": "Mindestens eine Domain ist ungültig.",
   "error.name": "Bitte einen Namen angeben (höchstens 80 Zeichen).",
   "error.customerNumber": "Die Kundennummer besteht nur aus Ziffern.",
@@ -728,6 +733,10 @@ const en: Dictionary = {
   "hosting.password.hint":
     "Stays in the container. Only when signing in it is put once into a page that passes it straight on to Plesk.",
   "hosting.password.forget": "Forget password",
+  "hosting.packages": "Packages (optional)",
+  "hosting.packages.hint":
+    "Several packages with the same login: one line per package, Name=id. The id is in the CCP's auto-login link after “/switch/id/”. After the sign-in, Plesk switches to that package's account.",
+  "hosting.package.id": "id {id}",
   "hosting.save": "Save",
   "hosting.cancel": "Cancel",
   "hosting.netcup": "At netcup",
@@ -737,6 +746,7 @@ const en: Dictionary = {
     "The CCP's direct sign-in uses a session netcup makes itself. That cannot be rebuilt without an API, so the panel signs in with your Plesk login instead.",
   "error.pleskUrl": "That is not an https address of a server.",
   "error.pleskLogin": "User name and password are not kept for this Plesk.",
+  "error.pleskPackages": "Every package line needs the form Name=id (digits only), at most 20.",
   "error.domain": "At least one domain is not valid.",
   "error.name": "Please give a name (at most 80 characters).",
   "error.customerNumber": "The customer number has digits only.",

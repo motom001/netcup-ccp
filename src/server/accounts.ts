@@ -23,7 +23,7 @@ import type {
   PleskKind,
 } from "../shared/types.ts";
 import { splitList, type EnvAccount, type EnvPlesk } from "./config.ts";
-import { pleskUrl, type Plesk } from "./hosting.ts";
+import { parsePackages, pleskUrl, type Plesk, type PleskPackage } from "./hosting.ts";
 import { MAX_SITES, siteUrl } from "./sites/url.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
 import { RateGuard } from "./netcup/limit.ts";
@@ -67,6 +67,7 @@ interface Saved {
 interface StoredPlesk {
   readonly url: string;
   readonly user: string | null;
+  readonly packages?: readonly PleskPackage[];
   readonly password: string | null;
 }
 
@@ -405,8 +406,8 @@ export class Accounts {
       if (env) return { ...env, fixed: true };
       const own = stored[kind];
       return own
-        ? { ...own, fixed: false }
-        : { url: null, user: null, password: null, fixed: false };
+        ? { ...own, packages: own.packages ?? [], fixed: false }
+        : { url: null, user: null, password: null, packages: [], fixed: false };
     };
     return { web: one("web"), mail: one("mail") };
   }
@@ -427,9 +428,12 @@ export class Accounts {
       const user = typeof input.user === "string" ? input.user.trim() : "";
       const password = typeof input.password === "string" ? input.password : "";
       if (user.length > 200 || password.length > 200) throw new InputError("error.secret");
+      const packages = parsePackages(Array.isArray(input.packages) ? input.packages : []);
+      if (!packages) throw new InputError("error.pleskPackages");
       own[kind] = {
         url,
         user: user || null,
+        packages,
         password: input.forgetPassword ? null : password || before.password,
       };
     }
