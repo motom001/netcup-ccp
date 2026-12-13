@@ -33,7 +33,8 @@ export const MAX_PLESKS = 20;
 /** "" or missing → `null`; digits → the id; else `undefined` (invalid). */
 export function switchIdOf(value: unknown): string | null | undefined {
   if (value === undefined || value === null) return null;
-  const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "?";
+  const text =
+    typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "?";
   if (text === "") return null;
   return /^\d{1,10}$/u.test(text) ? text : undefined;
 }

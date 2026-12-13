@@ -404,7 +404,17 @@ export class Accounts {
       const one = old[kind];
       if (!one) return [];
       const name = kind === "web" ? "Web-Plesk" : "Mail-Plesk";
-      return [{ id: kind, name, kind, url: one.url, user: one.user, password: one.password, switchId: null }];
+      return [
+        {
+          id: kind,
+          name,
+          kind,
+          url: one.url,
+          user: one.user,
+          password: one.password,
+          switchId: null,
+        },
+      ];
     });
   }
 
@@ -457,10 +467,15 @@ export class Accounts {
     const kept = this.storedPlesks(id);
     const before = kept.find((p) => p.id === pleskId);
     if (!before) {
-      throw new InputError(account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound");
+      throw new InputError(
+        account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound",
+      );
     }
     const plesk = this.pleskFrom(input, before, pleskId);
-    return this.savePlesks(id, kept.map((p) => (p.id === pleskId ? plesk : p)));
+    return this.savePlesks(
+      id,
+      kept.map((p) => (p.id === pleskId ? plesk : p)),
+    );
   }
 
   async removePlesk(id: string, pleskId: string): Promise<Account> {
@@ -468,9 +483,14 @@ export class Accounts {
     if (!account) throw new InputError("error.notFound");
     const kept = this.storedPlesks(id);
     if (!kept.some((p) => p.id === pleskId)) {
-      throw new InputError(account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound");
+      throw new InputError(
+        account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound",
+      );
     }
-    return this.savePlesks(id, kept.filter((p) => p.id !== pleskId));
+    return this.savePlesks(
+      id,
+      kept.filter((p) => p.id !== pleskId),
+    );
   }
 
   get(id: string): Account | undefined {

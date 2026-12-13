@@ -1,4 +1,4 @@
-import { PleskLogins, afterLogin, loginAction, parsePackages, pleskUrl } from "./hosting.ts";
+import { PleskLogins, afterLogin, loginAction, pleskUrl, switchIdOf } from "./hosting.ts";
 
 const TEXTS = { title: "Plesk", button: "On" };
 
@@ -43,22 +43,16 @@ describe("Plesk sign-in pages", () => {
   });
 });
 
-describe("Plesk packages", () => {
-  it("takes names with numeric subscription ids", () => {
-    expect(
-      parsePackages([
-        { name: " Web 1 ", id: "12" },
-        { name: "Web 2", id: 13 },
-      ]),
-    ).toEqual([
-      { name: "Web 1", id: "12" },
-      { name: "Web 2", id: "13" },
-    ]);
-    expect(parsePackages([{ name: "Web", id: "12/../x" }])).toBeNull();
-    expect(parsePackages([{ name: "", id: "1" }])).toBeNull();
+describe("Plesk account switch", () => {
+  it("takes digits only", () => {
+    expect(switchIdOf(" 12 ")).toBe("12");
+    expect(switchIdOf(13)).toBe("13");
+    expect(switchIdOf("")).toBeNull();
+    expect(switchIdOf(undefined)).toBeNull();
+    expect(switchIdOf("12/../x")).toBeUndefined();
   });
 
-  it("jumps into the package after the login", async () => {
+  it("switches after the login when an id is set", async () => {
     expect(afterLogin("web", "12")).toBe("/smb/account/switch/id/12?returnUrl=%2Fsmb%2Fweb%2Fview");
     expect(afterLogin("web", null)).toBeNull();
     const logins = new PleskLogins();

@@ -37,7 +37,7 @@ describe("readConfig", () => {
         domains: ["example.org", "example.net"],
         scpRefreshToken: null,
         sites: [],
-        plesk: {},
+        plesks: [],
       },
     ]);
     expect(config.problems).toEqual([]);

@@ -334,17 +334,7 @@ body {
   font-weight: 600;
 }
 
-.ccp-packages {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-.ccp-packages li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.ccp-more summary {
+  cursor: pointer;
+  color: var(--ba-muted);
 }

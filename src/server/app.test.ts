@@ -72,89 +72,102 @@ describe("the panel's API", () => {
   it("signs in to a demo Plesk through a one-time page", async () => {
     const handle = await app({ NETCUP_DEMO: "true" });
     const view = await (await handle(get("/api/hosting/demo-private"))).json();
-    expect(view.plesks).toEqual([
-      {
-        kind: "web",
-        url: "https://web.example.net:8443/",
-        user: "demo",
-        packages: [
-          { name: "Webhosting 1", id: "101" },
-          { name: "Webhosting 2", id: "102" },
-        ],
-        password: true,
-        fixed: true,
-      },
-      {
-        kind: "mail",
-        url: "https://mail.example.net:8443/",
-        user: null,
-        packages: [],
-        password: false,
-        fixed: true,
-      },
+    expect(view.plesks.map((p: { id: string; kind: string }) => [p.id, p.kind])).toEqual([
+      ["demo-web-1", "web"],
+      ["demo-web-2", "web"],
+      ["demo-mail-1", "mail"],
     ]);
-    expect(JSON.stringify(view)).not.toContain('"demo","password":"');
-    const { path } = await (
-      await handle(send("/api/hosting/demo-private/web/login", "POST", {}))
-    ).json();
+    expect(JSON.stringify(view)).not.toContain('"password":"');
+    const login = (id: string) => handle(send(`/api/hosting/demo-private/${id}/login`, "POST", {}));
+    const { path } = await (await login("demo-web-2")).json();
     const page = await handle(get(path));
-    expect(await page.text()).toContain("https://web.example.net:8443/login_up.php");
+    expect(await page.text()).toContain("https://web2.example.net:8443/login_up.php");
     expect((await handle(get(path))).status).toBe(410);
-    const second = await (
-      await handle(send("/api/hosting/demo-private/web/login", "POST", { package: "102" }))
-    ).json();
-    expect(await (await handle(get(second.path))).text()).toContain("/smb/account/switch/id/102");
+    expect((await login("demo-mail-1")).status).toBe(400);
+    expect((await login("made-up")).status).toBe(404);
     expect(
-      (await handle(send("/api/hosting/demo-private/web/login", "POST", { package: "999" })))
-        .status,
-    ).toBe(404);
-    expect((await handle(send("/api/hosting/demo-private/mail/login", "POST", {}))).status).toBe(
-      400,
-    );
-
-    const changed = await (
-      await handle(
-        send("/api/hosting/demo-family/mail", "PUT", {
-          url: "mail.example.com:8443",
-          user: "postmaster",
-          password: "secret",
-          packages: [{ name: "Mail", id: "7" }],
-        }),
-      )
-    ).json();
-    expect(changed.plesks[1]).toEqual({
-      kind: "mail",
-      url: "https://mail.example.com:8443/",
-      user: "postmaster",
-      packages: [{ name: "Mail", id: "7" }],
-      password: true,
-      fixed: false,
-    });
-    expect(
-      (await handle(send("/api/hosting/demo-family/web", "PUT", { url: "http://x.example.com" })))
-        .status,
+      (
+        await handle(
+          send("/api/hosting/demo-private/demo-web-1", "PUT", {
+            kind: "web",
+            name: "x",
+            url: "web.example.net",
+          }),
+        )
+      ).status,
     ).toBe(400);
   });
 
-  it("keeps a Plesk from the environment fixed", async () => {
+  it("adds, changes and removes Plesk sign-ins", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const base = "/api/hosting/demo-family";
+    const added = await (
+      await handle(
+        send(base, "POST", {
+          kind: "mail",
+          name: "Mail",
+          url: "mail.example.com:8443",
+          user: "postmaster",
+          password: "secret",
+        }),
+      )
+    ).json();
+    const mail = added.plesks[0];
+    expect(mail).toMatchObject({
+      kind: "mail",
+      name: "Mail",
+      url: "https://mail.example.com:8443/",
+      user: "postmaster",
+      password: true,
+      switchId: null,
+      fixed: false,
+    });
+    const changed = await (
+      await handle(
+        send(`${base}/${mail.id}`, "PUT", {
+          kind: "mail",
+          name: "Mail 2",
+          url: "mail2.example.com",
+          user: "postmaster",
+          switchId: "7",
+        }),
+      )
+    ).json();
+    expect(changed.plesks[0]).toMatchObject({ name: "Mail 2", password: true, switchId: "7" });
+    const { path } = await (await handle(send(`${base}/${mail.id}/login`, "POST", {}))).json();
+    expect(await (await handle(get(path))).text()).toContain("/smb/account/switch/id/7");
+    expect(
+      (await handle(send(base, "POST", { kind: "web", name: "W", url: "http://x.example.com" })))
+        .status,
+    ).toBe(400);
+    const removed = await (await handle(send(`${base}/${mail.id}`, "DELETE", {}))).json();
+    expect(removed.plesks).toEqual([]);
+  });
+
+  it("keeps Plesk sign-ins from the environment fixed", async () => {
     const handle = await app({
       NETCUP_API_KEY: "k".repeat(64),
-      NETCUP_WEB_PLESK_URL: "web.example.org:8443",
+      NETCUP_WEB_PLESK_URL: "web1.example.org:8443",
       NETCUP_WEB_PLESK_USER: "web1",
       NETCUP_WEB_PLESK_PASSWORD: "pw",
-      NETCUP_WEB_PLESK_PACKAGES: "Web 1=11, Web 2=12",
+      NETCUP_WEB_PLESK_2_URL: "web2.example.org:8443",
+      NETCUP_WEB_PLESK_2_NAME: "Shop",
     });
     const view = await (await handle(get("/api/hosting/default"))).json();
-    expect(view.plesks[0]).toMatchObject({
-      url: "https://web.example.org:8443/",
-      fixed: true,
-      packages: [
-        { name: "Web 1", id: "11" },
-        { name: "Web 2", id: "12" },
-      ],
-    });
+    expect(view.plesks).toMatchObject([
+      { id: "env-web-1", name: "Web-Plesk", url: "https://web1.example.org:8443/", fixed: true },
+      { id: "env-web-2", name: "Shop", url: "https://web2.example.org:8443/", fixed: true },
+    ]);
     expect(
-      (await handle(send("/api/hosting/default/web", "PUT", { url: "other.example.org" }))).status,
+      (
+        await handle(
+          send("/api/hosting/default/env-web-1", "PUT", {
+            kind: "web",
+            name: "x",
+            url: "other.example.org",
+          }),
+        )
+      ).status,
     ).toBe(400);
   });
 
