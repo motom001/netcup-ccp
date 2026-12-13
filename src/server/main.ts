@@ -34,7 +34,7 @@ const accounts = await Accounts.open({
   demo: config.demo,
   dataDir: storageProblem ? null : config.dataDir,
 });
-const signIn = new SignIn(config.adminPassword);
+const signIn = new SignIn(config.adminPassword, Date.now, config.readToken);
 const monitor = new SiteMonitor();
 const probe = new NodeProbe();
 const demoProbe = new DemoProbe();
@@ -138,7 +138,7 @@ const server = createServer(async (req, res) => {
 server.listen(config.port, config.host, () => {
   console.log(`netcup-ccp ${version} on http://${config.host}:${config.port}`);
   console.log(
-    `Accounts: ${accounts.list().length} · data: ${accounts.persistent ? config.dataDir : "none (ephemeral)"} · sign-in: ${signIn.required ? "on" : "OFF"}`,
+    `Accounts: ${accounts.list().length} · data: ${accounts.persistent ? config.dataDir : "none (ephemeral)"} · sign-in: ${signIn.required ? "on" : "OFF"} · read token: ${config.readToken ? "on" : "off"}`,
   );
 });
 

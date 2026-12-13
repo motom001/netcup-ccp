@@ -39,6 +39,8 @@ Jedes Konto hat eigene Kundennummer und Schlüssel. Ein Wechsler in der Leiste �
 
 `ADMIN_PASSWORD` schaltet eine Anmeldung für einen Admin ein: Sitzung im Arbeitsspeicher, Cookie HttpOnly und SameSite=Strict, nach Fehlversuchen gebremst, Änderungen nur von der eigenen Adresse des Panels. Ohne Passwort ist das Panel offen und die Übersicht warnt. Wird durch `@basis-app/server` (Konten, zweiter Faktor) ersetzt, sobald es auf npm ist.
 
+Andere Programme (das Paket `netcup_ccp` von CustosHome) lesen mit einem Lese-Token (`READ_TOKEN`, `Authorization: Bearer`), nicht mit dem Cookie: Ihre Laufzeit sendet keine Cookies. Das Token darf nur GET auf eine feste Liste von Pfaden (Konten, Domains, Zonen, Server, Websites, Container); Plesk-Anmeldungen, die SCP-Anmeldung und jede Änderung bleiben der Anmeldung im Panel vorbehalten.
+
 ### 6. Nur die offiziellen APIs von netcup
 
 | API                                     | Wofür                                                          | Anmeldung                                                                                                  |

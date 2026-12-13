@@ -7,6 +7,8 @@
  *   DATA_DIR                where accounts and domains set in the panel are kept; without it
  *                           nothing is written and the container stays ephemeral
  *   ADMIN_PASSWORD          sign-in for the panel (one admin); without it the panel is open
+ *   READ_TOKEN              lets another program read with `Authorization: Bearer` (at least 24
+ *                           characters): accounts, domains, zones, servers and websites, nothing else
  *   NETCUP_DEMO             "true" adds two made-up accounts with made-up data
  *   SITE_CHECK_MINUTES      minutes between website checks (default 15, 0 = only on demand)
  *   DNS_RESOLVERS           public resolvers the DNS status asks, "Name=address,…" (default Google,
@@ -28,6 +30,7 @@
  */
 import { readFileSync } from "node:fs";
 import { isRestKey } from "./netcup/rest.ts";
+import { READ_TOKEN_MIN } from "./signin.ts";
 import { MAX_SITES, siteUrl, splitSites } from "./sites/url.ts";
 import { PLESK_KINDS, pleskUrl, switchIdOf } from "./hosting.ts";
 import type { PleskKind } from "../shared/types.ts";
@@ -62,6 +65,8 @@ export interface Config {
   readonly host: string;
   readonly dataDir: string | null;
   readonly adminPassword: string | null;
+  /** Token for reading by other programs (CustosHome), or null. */
+  readonly readToken: string | null;
   readonly demo: boolean;
   readonly accounts: readonly EnvAccount[];
   /** `null` = the default resolvers. */
@@ -202,6 +207,17 @@ export function readConfig(env: Env = process.env): Config {
     problems.push(`ADMIN_PASSWORD_FILE: ${(error as Error).message}`);
   }
 
+  let readToken: string | null = null;
+  try {
+    readToken = secret(env, "READ_TOKEN");
+  } catch (error) {
+    problems.push(`READ_TOKEN_FILE: ${(error as Error).message}`);
+  }
+  if (readToken && readToken.length < READ_TOKEN_MIN) {
+    problems.push(`READ_TOKEN is shorter than ${READ_TOKEN_MIN} characters and is not used.`);
+    readToken = null;
+  }
+
   let resolvers: { name: string; address: string }[] | null = null;
   if (env.DNS_RESOLVERS?.trim()) {
     resolvers = [];
@@ -226,6 +242,7 @@ export function readConfig(env: Env = process.env): Config {
     host: env.HOST?.trim() || "0.0.0.0",
     dataDir: env.DATA_DIR?.trim() || null,
     adminPassword,
+    readToken,
     demo: /^(1|true|yes|on)$/iu.test(env.NETCUP_DEMO ?? ""),
     accounts,
     problems,

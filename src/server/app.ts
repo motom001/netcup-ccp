@@ -633,6 +633,10 @@ export function createApp(options: {
   return async (request) => {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return fail(404, "error.notFound");
+    // A bearer token is only ever the read token, and only for reading (READ_TOKEN).
+    const bearer = signIn.readAccess(request);
+    if (bearer === "wrong") return fail(401, "error.token");
+    if (bearer === "refused") return fail(403, "error.tokenReadOnly");
     // Changes only from the panel's own pages (besides SameSite=Strict on the cookie).
     if (request.method !== "GET" && request.method !== "HEAD") {
       const origin = request.headers.get("origin");
