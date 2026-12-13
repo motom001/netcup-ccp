@@ -39,6 +39,8 @@ Every account has its own customer number and keys. A switcher in the bar above 
 
 `ADMIN_PASSWORD` turns on a sign-in for one admin: session in memory, cookie HttpOnly and SameSite=Strict, slowed down after failed tries, changes only from the panel's own origin. Without it the panel is open and the overview warns. Replaced by `@basis-app/server` (accounts, second factor) once it is on npm.
 
+Other programs (CustosHome's `netcup_ccp` package) read with a read token (`READ_TOKEN`, `Authorization: Bearer`), not with the cookie: their runtime sends no cookies. The token may only GET a fixed list of paths (accounts, domains, zones, servers, websites, container); Plesk logins, the SCP sign-in and every change stay with the sign-in in the panel.
+
 ### 6. Only netcup's official APIs
 
 | API                                     | Used for                                                    | Sign-in                                                                                     |

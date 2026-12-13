@@ -50,6 +50,7 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                                                | default `8080`                                                                                                                                                            |
 | `ADMIN_PASSWORD`                                      | sign-in for the panel; without it the panel is open (the overview warns)                                                                                                  |
+| `READ_TOKEN`                                          | lets another program read with `Authorization: Bearer <token>` (at least 24 characters), such as CustosHome's `netcup_ccp` package; see below                             |
 | `PUID`, `PGID`                                        | user and group the panel runs as; without them the owner of the mounted data folder, else 1000:1000                                                                       |
 | `DATA_DIR`                                            | where accounts and domains set up in the panel are kept; without it the container is ephemeral                                                                            |
 | `NETCUP_DEMO`                                         | `true` adds two made-up accounts                                                                                                                                          |
@@ -66,6 +67,10 @@ Every secret may also come from a file: add `_FILE` to its name and give the pat
 | `NETCUP_WEB_PLESK_URL`, `_USER`, `_PASSWORD`, `_NAME` | a Plesk of the web hosting (and `NETCUP_MAIL_PLESK_…` for mail): address and, optionally, login; more as `NETCUP_WEB_PLESK_2_URL` … `_9_`; can also be added in the panel |
 
 Accounts from the environment are fixed in the panel (only further domains can be added). Accounts set up in the panel are kept in `DATA_DIR/accounts.json` (mode 0600), or only until the next restart without `DATA_DIR`. Keys never go back to the browser.
+
+## Reading from other programs (CustosHome)
+
+With `READ_TOKEN` set (at least 24 random characters, e.g. `openssl rand -hex 32`), another program may read with `Authorization: Bearer <token>`: the customer accounts (`GET /api/netcup-accounts`), domains and zones with their publication status and mail check (`/api/dns/…`), servers (`/api/servers/<account>`), websites (`/api/sites/<account>`) and the container's state. Nothing else: no Plesk logins, no SCP sign-in, no change; any other method or path is refused with 403, a wrong token with 401. CustosHome's `netcup_ccp` package uses it to answer questions about domains, DNS and servers.
 
 ## Changing DNS records
 

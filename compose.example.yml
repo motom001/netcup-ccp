@@ -9,6 +9,8 @@ services:
     read_only: true
     environment:
       ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      # Lets CustosHome's netcup_ccp package read (at least 24 characters); leave out if not needed.
+      # READ_TOKEN_FILE: /run/secrets/read_token
       NETCUP_ACCOUNTS: private,family
       NETCUP_PRIVATE_NAME: Privat
       # Key of netcup's REST API (Master data → API → API keys): enough for domains on CloudDNS.

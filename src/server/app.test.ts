@@ -9,7 +9,7 @@ async function app(env: Record<string, string>) {
   return createApp({
     config,
     accounts,
-    signIn: new SignIn(config.adminPassword),
+    signIn: new SignIn(config.adminPassword, Date.now, config.readToken),
     version: "0.0.0",
   });
 }
@@ -348,5 +348,41 @@ describe("the panel's API", () => {
     const container = await (await handle(get("/api/container"))).json();
     expect(container.dataDir).toBeNull();
     expect(container.dataDirProblem.code).toBe("EACCES");
+  });
+
+  it("lets the read token read, and nothing else", async () => {
+    const token = "made-up-read-token-0123456789";
+    const handle = await app({ NETCUP_DEMO: "true", ADMIN_PASSWORD: "pw", READ_TOKEN: token });
+    const bearer = { authorization: `Bearer ${token}` };
+    expect((await handle(get("/api/dns/demo-private"))).status).toBe(401);
+    const accounts = await (await handle(get("/api/netcup-accounts", bearer))).json();
+    expect(accounts.map((a: { id: string }) => a.id)).toContain("demo-private");
+    expect((await handle(get("/api/dns/demo-private/example.org", bearer))).status).toBe(200);
+    expect((await handle(get("/api/dns/demo-private/example.org/status", bearer))).status).toBe(
+      200,
+    );
+    expect((await handle(get("/api/servers/demo-private", bearer))).status).toBe(200);
+    expect((await handle(get("/api/container", bearer))).status).toBe(200);
+    // Not what the token names: Plesk logins, the SCP sign-in, the Workbench, any change.
+    expect((await handle(get("/api/hosting/demo-private", bearer))).status).toBe(403);
+    expect((await handle(get("/api/netcup-accounts/demo-private/scp", bearer))).status).toBe(403);
+    expect((await handle(get("/api/workbench/overview", bearer))).status).toBe(403);
+    const write = send("/api/sites/demo-private", "PUT", { sites: [] }, bearer);
+    expect((await handle(write)).status).toBe(403);
+    const wrong = { authorization: "Bearer made-up-wrong-token-0123456789" };
+    expect((await handle(get("/api/dns/demo-private", wrong))).status).toBe(401);
+  });
+
+  it("refuses bearer tokens when no read token is set, even without a password", async () => {
+    const handle = await app({ NETCUP_DEMO: "true" });
+    const bearer = { authorization: "Bearer made-up-read-token-0123456789" };
+    expect((await handle(get("/api/dns/demo-private", bearer))).status).toBe(401);
+    expect((await handle(get("/api/dns/demo-private"))).status).toBe(200);
+  });
+
+  it("does not take a short read token", () => {
+    const config = readConfig({ READ_TOKEN: "short" });
+    expect(config.readToken).toBeNull();
+    expect(config.problems.join(" ")).toContain("READ_TOKEN");
   });
 });
