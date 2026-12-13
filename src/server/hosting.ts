@@ -10,19 +10,32 @@
 import { randomBytes } from "node:crypto";
 import type { PleskKind } from "../shared/types.ts";
 
-/** A hosting package: a Plesk account the same login can switch to. */
-export interface PleskPackage {
-  readonly name: string;
-  /** Plesk's account id, as in netcup's auto-login link (/smb/account/switch/id/<id>). */
-  readonly id: string;
-}
-
+/** One Plesk sign-in of the web hosting (one per hosting package; web and mail apart). */
 export interface Plesk {
-  readonly url: string | null;
-  readonly packages: readonly PleskPackage[];
+  readonly id: string;
+  readonly name: string;
+  readonly kind: PleskKind;
+  readonly url: string;
   readonly user: string | null;
   readonly password: string | null;
+  /**
+   * Plesk account to switch to after the sign-in, as in netcup's auto-login link
+   * (/smb/account/switch/id/<id>); `null` = Plesk's start page.
+   */
+  readonly switchId: string | null;
+  /** From the environment (or the demo): not changeable in the panel. */
   readonly fixed: boolean;
+}
+
+/** At most this many Plesk entries per account. */
+export const MAX_PLESKS = 20;
+
+/** "" or missing → `null`; digits → the id; else `undefined` (invalid). */
+export function switchIdOf(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "?";
+  if (text === "") return null;
+  return /^\d{1,10}$/u.test(text) ? text : undefined;
 }
 
 export const PLESK_KINDS: readonly PleskKind[] = ["web", "mail"];
@@ -43,26 +56,7 @@ export function pleskUrl(input: string): string | null {
   }
 }
 
-/** At most this many packages per Plesk. */
-export const MAX_PACKAGES = 20;
-
-/**
- * "Web=12, Shop = 34" or lines "Name=ID" → packages; `null` when one is not "name=number".
- */
-export function parsePackages(input: readonly unknown[]): PleskPackage[] | null {
-  const packages: PleskPackage[] = [];
-  for (const entry of input) {
-    if (typeof entry !== "object" || entry === null) return null;
-    const { name, id } = entry as { name?: unknown; id?: unknown };
-    const n = typeof name === "string" ? name.trim() : "";
-    const i = typeof id === "string" || typeof id === "number" ? String(id).trim() : "";
-    if (n === "" || n.length > 60 || !/^\d{1,10}$/u.test(i)) return null;
-    if (!packages.some((p) => p.id === i)) packages.push({ name: n, id: i });
-  }
-  return packages.length > MAX_PACKAGES ? null : packages;
-}
-
-/** Plesk's page after the login: switched to the package's account, or Plesk's start. */
+/** Plesk's page after the login: switched to the given account, or Plesk's start. */
 export function afterLogin(kind: PleskKind, id: string | null): string | null {
   if (id === null) return null;
   const view = kind === "mail" ? "/smb/email-address/list" : "/smb/web/view";

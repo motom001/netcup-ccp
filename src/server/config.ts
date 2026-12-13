@@ -18,9 +18,9 @@
  *                             keys of the older CCP API, for domains not on CloudDNS yet; a shorter
  *                             NETCUP_API_KEY next to NETCUP_API_PASSWORD counts as legacy key too
  *   NETCUP_DOMAINS, NETCUP_NAME, NETCUP_SCP_REFRESH_TOKEN
- *   NETCUP_WEB_PLESK_URL, NETCUP_WEB_PLESK_USER, NETCUP_WEB_PLESK_PASSWORD (and MAIL_ for the
- *                             mail Plesk): links to the web hosting's Plesk, and its login;
- *                             NETCUP_WEB_PLESK_PACKAGES "Name=id,…" for several subscriptions
+ *   NETCUP_WEB_PLESK_URL, _USER, _PASSWORD, _NAME, _SWITCH_ID (and MAIL_ for the mail Plesk):
+ *                             a Plesk of the web hosting and its login; more as
+ *                             NETCUP_WEB_PLESK_2_URL … up to _9_
  *   NETCUP_SITES              websites to watch (addresses or host names, https:// by default)
  *
  * Several customer accounts: NETCUP_ACCOUNTS=private,family, then per account the same names
@@ -29,14 +29,17 @@
 import { readFileSync } from "node:fs";
 import { isRestKey } from "./netcup/rest.ts";
 import { MAX_SITES, siteUrl, splitSites } from "./sites/url.ts";
-import { PLESK_KINDS, parsePackages, pleskUrl, type PleskPackage } from "./hosting.ts";
+import { PLESK_KINDS, pleskUrl, switchIdOf } from "./hosting.ts";
 import type { PleskKind } from "../shared/types.ts";
 
 export interface EnvPlesk {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: PleskKind;
   readonly url: string;
   readonly user: string | null;
   readonly password: string | null;
-  readonly packages: readonly PleskPackage[];
+  readonly switchId: string | null;
 }
 
 export interface EnvAccount {
@@ -51,7 +54,7 @@ export interface EnvAccount {
   readonly domains: readonly string[];
   readonly scpRefreshToken: string | null;
   readonly sites: readonly string[];
-  readonly plesk: Readonly<Partial<Record<PleskKind, EnvPlesk>>>;
+  readonly plesks: readonly EnvPlesk[];
 }
 
 export interface Config {
@@ -137,9 +140,9 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
     domains: splitList(get("DOMAINS")),
     scpRefreshToken: get("SCP_REFRESH_TOKEN"),
     sites: sitesOf(splitSites(get("SITES")), `${prefix}SITES`, problems),
-    plesk: Object.fromEntries(
-      PLESK_KINDS.flatMap((kind) => {
-        const name = `${kind.toUpperCase()}_PLESK_`;
+    plesks: PLESK_KINDS.flatMap((kind) =>
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n): EnvPlesk[] => {
+        const name = `${kind.toUpperCase()}_PLESK_${n > 1 ? `${n}_` : ""}`;
         const given = get(`${name}URL`);
         if (!given) return [];
         const url = pleskUrl(given);
@@ -147,25 +150,19 @@ function envAccount(env: Env, id: string, prefix: string, problems: string[]): E
           problems.push(`${prefix}${name}URL is not an https address of a host.`);
           return [];
         }
-        const listed = (get(`${name}PACKAGES`) ?? "")
-          .split(/[,;\n]+/u)
-          .filter((p) => p.trim() !== "")
-          .map((p) => {
-            const [n = "", id = ""] = p.split("=", 2);
-            return { name: n, id };
-          });
-        const packages = parsePackages(listed);
-        if (!packages) problems.push(`${prefix}${name}PACKAGES is not "Name=id,…".`);
+        const switchId = switchIdOf(get(`${name}SWITCH_ID`));
+        if (switchId === undefined) problems.push(`${prefix}${name}SWITCH_ID is not a number.`);
+        const label = kind === "web" ? "Web-Plesk" : "Mail-Plesk";
         return [
-          [
+          {
+            id: `env-${kind}-${n}`,
+            name: get(`${name}NAME`) ?? (n > 1 ? `${label} ${n}` : label),
             kind,
-            {
-              url,
-              user: get(`${name}USER`),
-              password: get(`${name}PASSWORD`),
-              packages: packages ?? [],
-            },
-          ],
+            url,
+            user: get(`${name}USER`),
+            password: get(`${name}PASSWORD`),
+            switchId: switchId ?? null,
+          },
         ];
       }),
     ),
