@@ -237,7 +237,7 @@ export function createApp(options: {
       rule("*", "/api/netcup-accounts*", "netcup-accounts"),
       rule("*", "/api/dns*", "dns"),
       rule("*", "/api/servers*", "servers"),
-      rule("*", "/api/sites*", "sites"),
+      rule("*", "/api/sites*", "checks"),
       rule("*", "/api/hosting*", "hosting"),
       rule("GET", "/api/container", "container"),
     ],
@@ -275,7 +275,7 @@ export function createApp(options: {
         },
       },
       {
-        area: "sites",
+        area: "checks",
         notices: async () =>
           accounts.list().flatMap((account) =>
             monitor
@@ -288,21 +288,24 @@ export function createApp(options: {
                   .digest("hex")
                   .slice(0, 16)}`,
                 level: r.tone === "bad" ? "bad" : "warn",
-                area: "sites",
+                area: "checks",
                 text: {
                   key: r.tone === "bad" ? "sites.notice.bad" : "sites.notice.expiring",
                   values: { site: r.url, account: account.name, days: r.daysLeft ?? 0 },
                 },
-                action: { label: { key: "sites.notice.action" }, href: "/workbench/sites" },
+                action: {
+                  label: { key: "sites.notice.action" },
+                  href: "/workbench/checks/websites",
+                },
               })),
           ),
         cards: async () => [
           {
             id: "sites",
-            area: "sites",
+            area: "checks",
             title: { key: "sites.card" },
             value: accounts.list().reduce((n, a) => n + a.fixedSites.length + a.sites.length, 0),
-            href: "/workbench/sites",
+            href: "/workbench/checks/websites",
           },
         ],
       },

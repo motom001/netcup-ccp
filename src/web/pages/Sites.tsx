@@ -163,12 +163,7 @@ export function SitesPage({
   };
   return (
     <div className="ccp-page">
-      <PageHead
-        texts={texts}
-        narrow={narrow}
-        over={account?.name}
-        title={texts.t("workbench.area.sites.name")}
-      >
+      <PageHead texts={texts} narrow={narrow} over={account?.name} title={texts.t("sites.title")}>
         {texts.t("sites.lead")}
       </PageHead>
       {!account && <Notice tone="info">{texts.t("ccp.account.none")}</Notice>}

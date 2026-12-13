@@ -12,7 +12,6 @@ import {
 import { useState } from "react";
 import { RecordsEditor } from "./RecordsEditor.tsx";
 import { PublishStatus } from "./PublishStatus.tsx";
-import { MailCheck } from "./MailCheck.tsx";
 import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
 import type { AccountView, ZoneAnswer } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
@@ -191,7 +190,6 @@ export function ZonePage({
                 </div>
               )}
               <PublishStatus texts={texts} base={base} domain={domain} watchSince={sentAt} />
-              <MailCheck texts={texts} base={base} />
             </>
           )}
         </>

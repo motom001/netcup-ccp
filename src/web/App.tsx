@@ -26,6 +26,7 @@ import { ContainerPage } from "./pages/Container.tsx";
 import { DomainList, ZonePage } from "./pages/Dns.tsx";
 import { ServerList, ServerPage } from "./pages/Servers.tsx";
 import { SitesPage } from "./pages/Sites.tsx";
+import { ChecksList, MailCheckPage } from "./pages/MailCheck.tsx";
 import { HostingPage } from "./pages/Hosting.tsx";
 import { navigate, useAddress, useChosenAccount, useLoad } from "./state.ts";
 
@@ -158,16 +159,23 @@ function Shell({
               }
             : {}),
         };
-      case "sites":
+      case "checks":
         return {
-          page: (
-            <SitesPage
-              key={account ?? ""}
-              texts={texts}
-              account={current}
-              domains={domains.data?.domains ?? []}
-            />
-          ),
+          list: <ChecksList texts={texts} account={current} domains={domains} chosen={id} />,
+          ...(id === "websites"
+            ? {
+                page: (
+                  <SitesPage
+                    key={account ?? ""}
+                    texts={texts}
+                    account={current}
+                    domains={domains.data?.domains ?? []}
+                  />
+                ),
+              }
+            : id && current
+              ? { page: <MailCheckPage texts={texts} account={current} domain={id} /> }
+              : {}),
         };
       case "hosting":
         return { page: <HostingPage key={account ?? ""} texts={texts} account={current} /> };

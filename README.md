@@ -81,12 +81,6 @@ The check asks DNS servers directly, so the container needs outbound DNS (UDP an
 
 ![Publication status of a DNS change (demo)](docs/screenshots/dns-status.png)
 
-### Mail check
-
-Below that, "Mail check" asks the first public resolver how other mail servers see the domain: **MX** (where mail goes), **SPF** (one record, ends in `-all` or `~all`, at most 10 DNS lookups), **DKIM** (a key under one of the usual selectors such as `default`, which Plesk uses), **DMARC** (a record under `_dmarc` with a policy, and a report address) and, from the CCP API, **DNSSEC**. Each gets a verdict and the values found.
-
-![Mail check of a domain (demo)](docs/screenshots/mail-check.png)
-
 ## Screens
 
 | Overview                                   | Customer accounts                                   |
@@ -103,11 +97,21 @@ The servers come from netcup's Server Control Panel (SCP REST API). It has its o
 
 The token stays valid as long as it is used at least every 30 days; the panel uses it once a day. netcup may hand out a new one on each use: the panel keeps the newest in `DATA_DIR/accounts.json`, or in memory without `DATA_DIR` (then connect again after a restart, or pass one as `NETCUP_SCP_REFRESH_TOKEN`). "Disconnect" ends the sign-in at netcup too. If an IP allow list is set in the SCP's REST API settings, the container's public address must be on it.
 
-## Websites
+## Checks
 
-"Websites" watches the addresses you list per customer account (in the panel, or `NETCUP_SITES`): one GET each, without following redirects, every 15 minutes in the background and when the page opens. It shows the status code and response time, the certificate's end date, days left and issuer, and since when a site has been as it is. A site that does not answer, answers with 5xx or has an expired or untrusted certificate (also a wrong host name) is red; a certificate with fewer than 14 days left, a 4xx answer or plain http is yellow. Red sites and running-out certificates also show on the overview. "Add the domains" fills in `https://<domain>/` for every domain of the account. Results are kept in memory only.
+Under "Checks" (below, next to the container) the panel keeps an eye on what netcup does not show: websites with their certificates, and the mail settings of each domain.
+
+### Websites and certificates
+
+"Websites and certificates" watches the addresses you list per customer account (in the panel, or `NETCUP_SITES`): one GET each, without following redirects, every 15 minutes in the background and when the page opens. It shows the status code and response time, the certificate's end date, days left and issuer, and since when a site has been as it is. A site that does not answer, answers with 5xx or has an expired or untrusted certificate (also a wrong host name) is red; a certificate with fewer than 14 days left, a 4xx answer or plain http is yellow. Red sites and running-out certificates also show on the overview. "Add the domains" fills in `https://<domain>/` for every domain of the account. Results are kept in memory only.
 
 ![Websites (demo)](docs/screenshots/sites.png)
+
+### Mail check
+
+"Mail check" asks the first public resolver how other mail servers see the domain: **MX** (where mail goes), **SPF** (one record, ends in `-all` or `~all`, at most 10 DNS lookups), **DKIM** (a key under one of the usual selectors such as `default`, which Plesk uses), **DMARC** (a record under `_dmarc` with a policy, and a report address) and, from the CCP API, **DNSSEC**. Each gets a verdict and the values found.
+
+![Mail check of a domain (demo)](docs/screenshots/mail-check.png)
 
 ## Web hosting
 

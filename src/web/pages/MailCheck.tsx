@@ -3,11 +3,12 @@
  * with a verdict. Asked when the page opens and on demand.
  */
 import { Button, Notice, SectionTitle, Tag, type Tone } from "@basis-app/ui";
-import type { Texts } from "@basis-app/workbench";
+import { ColumnHead, EntryList, ListEntry } from "@basis-app/ui";
+import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
 import { useState } from "react";
-import type { MailCheck as MailCheckAnswer, MailFinding } from "../../shared/types.ts";
+import type { AccountView, MailCheck as MailCheckAnswer, MailFinding } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
-import { useLoad } from "../state.ts";
+import { useLoad, type Loaded } from "../state.ts";
 
 function Finding({ texts, finding }: { readonly texts: Texts; readonly finding: MailFinding }) {
   return (
@@ -86,5 +87,70 @@ export function MailCheck({
         </>
       )}
     </section>
+  );
+}
+
+/** The middle column of "Checks": websites, then the mail check of each domain. */
+export function ChecksList({
+  texts,
+  account,
+  domains,
+  chosen,
+}: {
+  readonly texts: Texts;
+  readonly account: AccountView | null;
+  readonly domains: Loaded<{ domains: string[] }>;
+  readonly chosen: string | undefined;
+}) {
+  return (
+    <>
+      <ColumnHead over={account?.name} title={texts.t("workbench.area.checks.name")} />
+      <EntryList label={texts.t("workbench.area.checks.name")}>
+        <ListEntry
+          title={texts.t("checks.websites")}
+          href="/workbench/checks/websites"
+          current={chosen === "websites"}
+        />
+      </EntryList>
+      <div className="ccp-list-section">
+        <SectionTitle>{texts.t("checks.domains")}</SectionTitle>
+      </div>
+      {domains.loading && <p className="ccp-muted">{texts.t("ccp.loading")}</p>}
+      {domains.error ? <Notice tone="bad">{errorText(texts, domains.error)}</Notice> : null}
+      <EntryList label={texts.t("checks.domains")}>
+        {domains.data?.domains.map((d) => (
+          <ListEntry
+            key={d}
+            title={d}
+            href={`/workbench/checks/${encodeURIComponent(d)}`}
+            current={d === chosen}
+          />
+        ))}
+      </EntryList>
+    </>
+  );
+}
+
+export function MailCheckPage({
+  texts,
+  account,
+  domain,
+}: {
+  readonly texts: Texts;
+  readonly account: AccountView;
+  readonly domain: string;
+}) {
+  const { narrow } = useWorkbench();
+  return (
+    <div className="ccp-page">
+      <PageHead texts={texts} narrow={narrow} over={texts.t("checks.mail")} title={domain}>
+        {texts.t("mail.page.lead")}
+      </PageHead>
+      <MailCheck
+        key={`${account.id}/${domain}`}
+        texts={texts}
+        base={`/api/dns/${encodeURIComponent(account.id)}/${encodeURIComponent(domain)}`}
+      />
+    </div>
   );
 }
