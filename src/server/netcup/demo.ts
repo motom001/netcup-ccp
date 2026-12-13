@@ -3,6 +3,7 @@
  * screenshots (NETCUP_DEMO=true). Only reserved names and documentation addresses
  * (example.org, 192.0.2.0/24, 198.51.100.0/24, 2001:db8::/32): nothing here is real.
  */
+import type { EnvPlesk } from "../config.ts";
 import type { DnsRecord, DnsZone, ServerView, ZoneAnswer } from "../../shared/types.ts";
 
 export interface DemoAccount {
@@ -13,10 +14,8 @@ export interface DemoAccount {
   readonly servers: readonly ServerView[];
   /** Websites watched (answered by the demo probe). */
   readonly sites: readonly string[];
-  /** Made-up Plesk addresses of the web hosting. */
-  readonly plesk: Readonly<
-    Partial<Record<"web" | "mail", { url: string; user: string | null; password: string | null }>>
-  >;
+  /** Made-up Plesk sign-ins of the web hosting. */
+  readonly plesks: readonly EnvPlesk[];
 }
 
 const zone = (name: string, dnssec: boolean): DnsZone => ({
@@ -69,10 +68,35 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
       },
     },
     sites: ["https://example.org/", "https://www.example.net/"],
-    plesk: {
-      web: { url: "https://web.example.net:8443/", user: "demo", password: "demo" },
-      mail: { url: "https://mail.example.net:8443/", user: null, password: null },
-    },
+    plesks: [
+      {
+        id: "demo-web-1",
+        name: "Webhosting 1",
+        kind: "web",
+        url: "https://web1.example.net:8443/",
+        user: "demo",
+        password: "demo",
+        switchId: null,
+      },
+      {
+        id: "demo-web-2",
+        name: "Webhosting 2",
+        kind: "web",
+        url: "https://web2.example.net:8443/",
+        user: "demo",
+        password: "demo",
+        switchId: null,
+      },
+      {
+        id: "demo-mail-1",
+        name: "Mail",
+        kind: "mail",
+        url: "https://mail.example.net:8443/",
+        user: null,
+        password: null,
+        switchId: null,
+      },
+    ],
     servers: [
       {
         id: "100001",
@@ -130,6 +154,6 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     },
     servers: [],
     sites: ["https://example.com/", "https://shop.example.com/"],
-    plesk: {},
+    plesks: [],
   },
 ];

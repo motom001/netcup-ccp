@@ -23,7 +23,7 @@ import type {
   PleskKind,
 } from "../shared/types.ts";
 import { splitList, type EnvAccount, type EnvPlesk } from "./config.ts";
-import { pleskUrl, type Plesk } from "./hosting.ts";
+import { MAX_PLESKS, PLESK_KINDS, pleskUrl, switchIdOf, type Plesk } from "./hosting.ts";
 import { MAX_SITES, siteUrl } from "./sites/url.ts";
 import { CcpClient, type Fetch } from "./netcup/ccp.ts";
 import { RateGuard } from "./netcup/limit.ts";
@@ -60,15 +60,15 @@ interface Saved {
   readonly scpTokens?: Readonly<Record<string, string>>;
   /** Websites watched, set in the panel, by account id. */
   readonly sites?: Readonly<Record<string, readonly string[]>>;
-  /** Plesk addresses and logins set in the panel, by account id and kind. */
-  readonly plesk?: Readonly<Record<string, Partial<Record<PleskKind, StoredPlesk>>>>;
+  /** Plesk sign-ins set in the panel, by account id. */
+  readonly plesks?: Readonly<Record<string, readonly StoredPlesk[]>>;
+  /** Before several per account: one per kind (read once, then written as `plesks`). */
+  readonly plesk?: Readonly<
+    Record<string, Partial<Record<PleskKind, Omit<StoredPlesk, "id" | "name" | "kind">>>>
+  >;
 }
 
-interface StoredPlesk {
-  readonly url: string;
-  readonly user: string | null;
-  readonly password: string | null;
-}
+type StoredPlesk = Omit<Plesk, "fixed">;
 
 export interface Account {
   readonly id: string;
@@ -86,8 +86,8 @@ export interface Account {
   readonly fixedSites: readonly string[];
   /** Websites added in the panel. */
   readonly sites: readonly string[];
-  /** The web hosting's Plesk for web and mail. */
-  readonly plesk: Readonly<Record<PleskKind, Plesk>>;
+  /** The web hosting's Plesk sign-ins, web and mail. */
+  readonly plesks: readonly Plesk[];
   readonly demo: DemoAccount | null;
 }
 
@@ -339,7 +339,7 @@ export class Accounts {
         domains: extra.filter((d) => !e.domains.includes(d)),
         fixedSites: e.sites,
         sites: this.sitesSet(e.id, e.sites),
-        plesk: this.pleskOf(e.id, e.plesk),
+        plesks: this.plesksOf(e.id, e.plesks),
         demo: null,
       };
     });
@@ -351,7 +351,7 @@ export class Accounts {
       fixedDomains: [],
       fixedSites: [],
       sites: this.sitesSet(s.id, []),
-      plesk: this.pleskOf(s.id, {}),
+      plesks: this.plesksOf(s.id, []),
       demo: null,
     }));
     const demo = this.demo
@@ -368,7 +368,7 @@ export class Accounts {
           domains: [],
           fixedSites: d.sites,
           sites: this.sitesSet(d.id, d.sites),
-          plesk: this.pleskOf(d.id, d.plesk),
+          plesks: this.plesksOf(d.id, d.plesks),
           demo: d,
         }))
       : [];
@@ -395,46 +395,102 @@ export class Accounts {
     return this.get(id)!;
   }
 
-  private pleskOf(
-    id: string,
-    fixed: Readonly<Partial<Record<PleskKind, EnvPlesk>>>,
-  ): Record<PleskKind, Plesk> {
-    const stored = this.saved.plesk?.[id] ?? {};
-    const one = (kind: PleskKind): Plesk => {
-      const env = fixed[kind];
-      if (env) return { ...env, fixed: true };
-      const own = stored[kind];
-      return own
-        ? { ...own, fixed: false }
-        : { url: null, user: null, password: null, fixed: false };
-    };
-    return { web: one("web"), mail: one("mail") };
+  /** The Plesk sign-ins kept in the panel, also those written before several were possible. */
+  private storedPlesks(id: string): readonly StoredPlesk[] {
+    const kept = this.saved.plesks?.[id];
+    if (kept) return kept;
+    const old = this.saved.plesk?.[id] ?? {};
+    return PLESK_KINDS.flatMap((kind) => {
+      const one = old[kind];
+      if (!one) return [];
+      const name = kind === "web" ? "Web-Plesk" : "Mail-Plesk";
+      return [
+        {
+          id: kind,
+          name,
+          kind,
+          url: one.url,
+          user: one.user,
+          password: one.password,
+          switchId: null,
+        },
+      ];
+    });
   }
 
-  /** Sets the address and login of a Plesk; empty address = forget it. */
-  async setPlesk(id: string, kind: PleskKind, input: PleskInput): Promise<Account> {
+  private plesksOf(id: string, fixed: readonly EnvPlesk[]): Plesk[] {
+    return [
+      ...fixed.map((p) => ({ ...p, fixed: true })),
+      ...this.storedPlesks(id).map((p) => ({ ...p, fixed: false })),
+    ];
+  }
+
+  private pleskFrom(input: PleskInput, before: StoredPlesk | null, id: string): StoredPlesk {
+    const kind = input.kind;
+    if (!PLESK_KINDS.includes(kind)) throw new InputError("error.request");
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    if (name === "" || name.length > 60) throw new InputError("error.name");
+    const url = pleskUrl(typeof input.url === "string" ? input.url : "");
+    if (!url) throw new InputError("error.pleskUrl");
+    const user = typeof input.user === "string" ? input.user.trim() : "";
+    const password = typeof input.password === "string" ? input.password : "";
+    if (user.length > 200 || password.length > 200) throw new InputError("error.secret");
+    const switchId = switchIdOf(input.switchId);
+    if (switchId === undefined) throw new InputError("error.pleskSwitchId");
+    return {
+      id,
+      name,
+      kind,
+      url,
+      user: user || null,
+      password: input.forgetPassword ? null : password || before?.password || null,
+      switchId,
+    };
+  }
+
+  private async savePlesks(id: string, plesks: readonly StoredPlesk[]): Promise<Account> {
+    await this.save({ ...this.saved, plesks: { ...this.saved.plesks, [id]: plesks } });
+    return this.get(id)!;
+  }
+
+  async addPlesk(id: string, input: PleskInput): Promise<Account> {
     const account = this.get(id);
     if (!account) throw new InputError("error.notFound");
-    const before = account.plesk[kind];
-    if (before.fixed) throw new InputError("error.readOnly");
-    const given = typeof input.url === "string" ? input.url.trim() : "";
-    const own = { ...this.saved.plesk?.[id] };
-    if (given === "") {
-      delete own[kind];
-    } else {
-      const url = pleskUrl(given);
-      if (!url) throw new InputError("error.pleskUrl");
-      const user = typeof input.user === "string" ? input.user.trim() : "";
-      const password = typeof input.password === "string" ? input.password : "";
-      if (user.length > 200 || password.length > 200) throw new InputError("error.secret");
-      own[kind] = {
-        url,
-        user: user || null,
-        password: input.forgetPassword ? null : password || before.password,
-      };
+    if (account.plesks.length >= MAX_PLESKS) throw new InputError("error.plesks");
+    const plesk = this.pleskFrom(input, null, `p-${randomBytes(4).toString("hex")}`);
+    return this.savePlesks(id, [...this.storedPlesks(id), plesk]);
+  }
+
+  async updatePlesk(id: string, pleskId: string, input: PleskInput): Promise<Account> {
+    const account = this.get(id);
+    if (!account) throw new InputError("error.notFound");
+    const kept = this.storedPlesks(id);
+    const before = kept.find((p) => p.id === pleskId);
+    if (!before) {
+      throw new InputError(
+        account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound",
+      );
     }
-    await this.save({ ...this.saved, plesk: { ...this.saved.plesk, [id]: own } });
-    return this.get(id)!;
+    const plesk = this.pleskFrom(input, before, pleskId);
+    return this.savePlesks(
+      id,
+      kept.map((p) => (p.id === pleskId ? plesk : p)),
+    );
+  }
+
+  async removePlesk(id: string, pleskId: string): Promise<Account> {
+    const account = this.get(id);
+    if (!account) throw new InputError("error.notFound");
+    const kept = this.storedPlesks(id);
+    if (!kept.some((p) => p.id === pleskId)) {
+      throw new InputError(
+        account.plesks.some((p) => p.id === pleskId) ? "error.readOnly" : "error.notFound",
+      );
+    }
+    return this.savePlesks(
+      id,
+      kept.filter((p) => p.id !== pleskId),
+    );
   }
 
   get(id: string): Account | undefined {

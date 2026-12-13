@@ -16,7 +16,6 @@ import type {
   SitesAnswer,
   HostingView,
   PleskInput,
-  PleskKind,
   KeyCheckView,
   ServerAction,
   TaskView,
@@ -35,7 +34,7 @@ import {
 import { DemoDns, type DnsProvider } from "./netcup/dns.ts";
 import { DemoLookup } from "./dnscheck/demo.ts";
 import { mailCheck } from "./dnscheck/mail.ts";
-import { PLESK_KINDS, PleskLogins } from "./hosting.ts";
+import { PleskLogins, afterLogin } from "./hosting.ts";
 import { DemoProbe } from "./sites/demo.ts";
 import { SiteMonitor, type SiteOwner } from "./sites/monitor.ts";
 import { NodeProbe, type Probe } from "./sites/probe.ts";
@@ -421,26 +420,40 @@ export function createApp(options: {
         const account = parts[1] ? accountOr404(parts[1]) : null;
         if (!account) break;
         const view = (of: Account): HostingView => ({
-          plesks: PLESK_KINDS.map((kind) => ({
-            kind,
-            url: of.plesk[kind].url,
-            user: of.plesk[kind].user,
-            password: of.plesk[kind].password !== null,
-            fixed: of.plesk[kind].fixed,
+          plesks: of.plesks.map((p) => ({
+            id: p.id,
+            name: p.name,
+            kind: p.kind,
+            url: p.url,
+            user: p.user,
+            password: p.password !== null,
+            switchId: p.switchId,
+            fixed: p.fixed,
           })),
         });
         if (parts.length === 2 && method === "GET") return json(view(account));
-        const kind = parts[2] as PleskKind;
-        if (!PLESK_KINDS.includes(kind)) break;
+        if (parts.length === 2 && method === "POST") {
+          return json(
+            view(await accounts.addPlesk(account.id, await body<PleskInput>(request))),
+            201,
+          );
+        }
+        const pleskId = parts[2] ? decodeURIComponent(parts[2]) : "";
         if (parts.length === 3 && method === "PUT") {
           const input = await body<PleskInput>(request);
-          return json(view(await accounts.setPlesk(account.id, kind, input)));
+          return json(view(await accounts.updatePlesk(account.id, pleskId, input)));
+        }
+        if (parts.length === 3 && method === "DELETE") {
+          return json(view(await accounts.removePlesk(account.id, pleskId)));
         }
         if (parts.length === 4 && parts[3] === "login" && method === "POST") {
-          const { url, user, password } = account.plesk[kind];
-          if (!url || !user || !password) throw new InputError("error.pleskLogin");
-          console.log(`Plesk sign-in ${account.id} ${kind}`);
-          return json({ path: `/api/hosting-login/${pleskLogins.issue(url, user, password)}` });
+          const plesk = account.plesks.find((p) => p.id === pleskId);
+          if (!plesk) throw new InputError("error.notFound");
+          const { url, user, password, kind, switchId } = plesk;
+          if (!user || !password) throw new InputError("error.pleskLogin");
+          console.log(`Plesk sign-in ${account.id} ${plesk.id}`);
+          const token = pleskLogins.issue(url, user, password, afterLogin(kind, switchId));
+          return json({ path: `/api/hosting-login/${token}` });
         }
         break;
       }

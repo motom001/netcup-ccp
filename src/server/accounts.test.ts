@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, viewOf } from "./accounts.ts";
@@ -14,7 +14,7 @@ const env = [
     domains: ["example.org"],
     scpRefreshToken: null,
     sites: [],
-    plesk: {},
+    plesks: [],
   },
 ];
 
@@ -94,5 +94,33 @@ describe("Accounts", () => {
   it("brings made-up accounts in demo mode", async () => {
     const accounts = await Accounts.open({ env: [], demo: true, dataDir: null });
     expect(accounts.list().map((a) => a.source)).toEqual(["demo", "demo"]);
+  });
+
+  it("reads Plesk sign-ins kept before several were possible", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ccp-"));
+    await writeFile(
+      join(dir, "accounts.json"),
+      JSON.stringify({
+        version: 1,
+        accounts: [],
+        extraDomains: {},
+        plesk: {
+          private: { web: { url: "https://web.example.org/", user: "u", password: "p" } },
+        },
+      }),
+    );
+    const accounts = await Accounts.open({ env, demo: false, dataDir: dir });
+    expect(accounts.get("private")!.plesks).toEqual([
+      {
+        id: "web",
+        name: "Web-Plesk",
+        kind: "web",
+        url: "https://web.example.org/",
+        user: "u",
+        password: "p",
+        switchId: null,
+        fixed: false,
+      },
+    ]);
   });
 });

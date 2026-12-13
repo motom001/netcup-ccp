@@ -1,11 +1,11 @@
 /**
- * "Web hosting": the account's Plesk for web and mail (open, or sign in with the login kept by the
- * panel), and links to netcup's own control panels.
+ * "Web hosting": the account's Plesk sign-ins (one per hosting package, web and mail apart): open,
+ * or sign in with the login kept by the panel; and links to netcup's own control panels.
  */
 import { Button, ButtonRow, Card, Notice, SectionTitle, Tag } from "@basis-app/ui";
 import { PageHead, useWorkbench, type Texts } from "@basis-app/workbench";
-import { useEffect, useState } from "react";
-import type { AccountView, HostingView, PleskView } from "../../shared/types.ts";
+import { useState } from "react";
+import type { AccountView, HostingView, PleskKind, PleskView } from "../../shared/types.ts";
 import { api, errorText } from "../api.ts";
 import { useLoad } from "../state.ts";
 
@@ -13,6 +13,110 @@ const NETCUP_LINKS = [
   { key: "hosting.ccp", href: "https://www.customercontrolpanel.de/" },
   { key: "hosting.scp", href: "https://www.servercontrolpanel.de/" },
 ] as const;
+
+function PleskForm({
+  texts,
+  plesk,
+  kind,
+  busy,
+  onSave,
+  onCancel,
+  onRemove,
+}: {
+  readonly texts: Texts;
+  readonly plesk: PleskView | null;
+  readonly kind: PleskKind;
+  readonly busy: boolean;
+  readonly onSave: (input: Record<string, unknown>) => void;
+  readonly onCancel: () => void;
+  readonly onRemove?: () => void;
+}) {
+  const [form, setForm] = useState({
+    kind: plesk?.kind ?? kind,
+    name: plesk?.name ?? "",
+    url: plesk?.url ?? "",
+    user: plesk?.user ?? "",
+    password: "",
+    switchId: plesk?.switchId ?? "",
+  });
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm({ ...form, [key]: e.target.value });
+  return (
+    <form
+      className="ccp-status"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(form);
+      }}
+    >
+      <label className="ccp-field">
+        <span>{texts.t("hosting.name")}</span>
+        <input
+          value={form.name}
+          onChange={set("name")}
+          placeholder="Webhosting 1"
+          autoComplete="off"
+        />
+      </label>
+      <label className="ccp-field">
+        <span>{texts.t("hosting.kind")}</span>
+        <select value={form.kind} onChange={set("kind")}>
+          <option value="web">{texts.t("hosting.kind.web")}</option>
+          <option value="mail">{texts.t("hosting.kind.mail")}</option>
+        </select>
+      </label>
+      <label className="ccp-field">
+        <span>{texts.t("hosting.url")}</span>
+        <input
+          value={form.url}
+          onChange={set("url")}
+          placeholder="https://host.example.net:8443"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <small>{texts.t("hosting.url.hint")}</small>
+      </label>
+      <label className="ccp-field">
+        <span>{texts.t("hosting.user")}</span>
+        <input value={form.user} onChange={set("user")} spellCheck={false} autoComplete="off" />
+      </label>
+      <label className="ccp-field">
+        <span>{texts.t("hosting.password")}</span>
+        <input
+          type="password"
+          value={form.password}
+          onChange={set("password")}
+          placeholder={plesk?.password ? texts.t("hosting.password.kept") : ""}
+          autoComplete="new-password"
+        />
+        <small>{texts.t("hosting.password.hint")}</small>
+      </label>
+      <details className="ccp-more">
+        <summary>{texts.t("hosting.switchId")}</summary>
+        <label className="ccp-field">
+          <input value={form.switchId} onChange={set("switchId")} inputMode="numeric" />
+          <small>{texts.t("hosting.switchId.hint")}</small>
+        </label>
+      </details>
+      <ButtonRow>
+        <Button kind="primary" type="submit" busy={busy}>
+          {texts.t("hosting.save")}
+        </Button>
+        <Button onClick={onCancel}>{texts.t("hosting.cancel")}</Button>
+        {plesk?.password && (
+          <Button onClick={() => onSave({ ...form, forgetPassword: true })}>
+            {texts.t("hosting.password.forget")}
+          </Button>
+        )}
+        {onRemove && (
+          <Button kind="danger" onClick={onRemove}>
+            {texts.t("hosting.remove")}
+          </Button>
+        )}
+      </ButtonRow>
+    </form>
+  );
+}
 
 function PleskCard({
   texts,
@@ -25,28 +129,16 @@ function PleskCard({
   readonly plesk: PleskView;
   readonly onChanged: (next: HostingView) => void;
 }) {
-  const [editing, setEditing] = useState(plesk.url === null && !plesk.fixed);
-  const [url, setUrl] = useState(plesk.url ?? "");
-  const [user, setUser] = useState(plesk.user ?? "");
-  const [password, setPassword] = useState("");
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<"save" | "login" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setUrl(plesk.url ?? "");
-    setUser(plesk.user ?? "");
-  }, [plesk.url, plesk.user]);
+  const path = `${base}/${encodeURIComponent(plesk.id)}`;
 
-  const save = async (forgetPassword = false) => {
-    setBusy("save");
+  const run = async (what: "save", call: () => Promise<HostingView>) => {
+    setBusy(what);
     setError(null);
     try {
-      onChanged(
-        await api<HostingView>(`${base}/${plesk.kind}`, {
-          method: "PUT",
-          body: { url, user, password, forgetPassword },
-        }),
-      );
-      setPassword("");
+      onChanged(await call());
       setEditing(false);
     } catch (e) {
       setError(errorText(texts, e));
@@ -61,14 +153,15 @@ function PleskCard({
     setBusy("login");
     setError(null);
     try {
-      const { path } = await api<{ path: string }>(`${base}/${plesk.kind}/login`, {
+      const { path: page } = await api<{ path: string }>(`${path}/login`, {
         method: "POST",
+        body: {},
       });
       if (tab) {
         tab.opener = null;
-        tab.location.href = path;
+        tab.location.href = page;
       } else {
-        location.assign(path);
+        location.assign(page);
       }
     } catch (e) {
       tab?.close();
@@ -78,7 +171,6 @@ function PleskCard({
     }
   };
 
-  const title = texts.t(`hosting.plesk.${plesk.kind}`);
   return (
     <Card>
       <SectionTitle
@@ -94,9 +186,21 @@ function PleskCard({
           ) : null
         }
       >
-        {title}
+        {plesk.name}
       </SectionTitle>
-      {plesk.url && !editing && (
+      {editing ? (
+        <PleskForm
+          texts={texts}
+          plesk={plesk}
+          kind={plesk.kind}
+          busy={busy === "save"}
+          onSave={(input) =>
+            void run("save", () => api<HostingView>(path, { method: "PUT", body: input }))
+          }
+          onCancel={() => setEditing(false)}
+          onRemove={() => void run("save", () => api<HostingView>(path, { method: "DELETE" }))}
+        />
+      ) : (
         <>
           <p className="ccp-mono ccp-break">{plesk.url}</p>
           <p className="ccp-muted">
@@ -126,61 +230,6 @@ function PleskCard({
           </ButtonRow>
         </>
       )}
-      {!plesk.url && !editing && <p className="ccp-muted">{texts.t("hosting.notSet")}</p>}
-      {editing && (
-        <form
-          className="ccp-status"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <label className="ccp-field">
-            <span>{texts.t("hosting.url")}</span>
-            <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://host.example.net:8443"
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <small>{texts.t("hosting.url.hint")}</small>
-          </label>
-          <label className="ccp-field">
-            <span>{texts.t("hosting.user")}</span>
-            <input
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              spellCheck={false}
-              autoComplete="off"
-            />
-          </label>
-          <label className="ccp-field">
-            <span>{texts.t("hosting.password")}</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={plesk.password ? texts.t("hosting.password.kept") : ""}
-              autoComplete="new-password"
-            />
-            <small>{texts.t("hosting.password.hint")}</small>
-          </label>
-          <ButtonRow>
-            <Button kind="primary" type="submit" busy={busy === "save"}>
-              {texts.t("hosting.save")}
-            </Button>
-            {plesk.url && (
-              <Button onClick={() => setEditing(false)}>{texts.t("hosting.cancel")}</Button>
-            )}
-            {plesk.password && (
-              <Button kind="danger" onClick={() => void save(true)}>
-                {texts.t("hosting.password.forget")}
-              </Button>
-            )}
-          </ButtonRow>
-        </form>
-      )}
       {error && <Notice tone="bad">{error}</Notice>}
     </Card>
   );
@@ -196,9 +245,27 @@ export function HostingPage({
   const { narrow } = useWorkbench();
   const base = account ? `/api/hosting/${encodeURIComponent(account.id)}` : null;
   const loaded = useLoad(base && `hosting:${base}`, () => api<HostingView>(base!));
-  const [fresh, setFresh] = useState<HostingView | null>(null);
-  useEffect(() => setFresh(null), [loaded.data]);
-  const view = fresh ?? loaded.data;
+  const [fresh, setFresh] = useState<{ from: unknown; view: HostingView } | null>(null);
+  const [adding, setAdding] = useState<PleskKind | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const view = fresh && fresh.from === loaded.data ? fresh.view : loaded.data;
+  const changed = (next: HostingView) => setFresh({ from: loaded.data, view: next });
+
+  const add = async (input: Record<string, unknown>) => {
+    if (!base) return;
+    setBusy(true);
+    setError(null);
+    try {
+      changed(await api<HostingView>(base, { method: "POST", body: input }));
+      setAdding(null);
+    } catch (e) {
+      setError(errorText(texts, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="ccp-page">
       <PageHead
@@ -211,13 +278,48 @@ export function HostingPage({
       </PageHead>
       {!account && <Notice tone="info">{texts.t("ccp.account.none")}</Notice>}
       {loaded.error ? <Notice tone="bad">{errorText(texts, loaded.error)}</Notice> : null}
-      {view && base && (
-        <div className="ccp-cards">
-          {view.plesks.map((p) => (
-            <PleskCard key={p.kind} texts={texts} base={base} plesk={p} onChanged={setFresh} />
-          ))}
-        </div>
-      )}
+      {view &&
+        base &&
+        (["web", "mail"] as const).map((kind) => {
+          const list = view.plesks.filter((p) => p.kind === kind);
+          return (
+            <section key={kind} className="ccp-status">
+              <SectionTitle
+                action={
+                  adding === null && (
+                    <Button kind="create" small onClick={() => setAdding(kind)}>
+                      {texts.t("hosting.add")}
+                    </Button>
+                  )
+                }
+              >
+                {texts.t(`hosting.kind.${kind}`)}
+              </SectionTitle>
+              {list.length === 0 && adding !== kind && (
+                <p className="ccp-muted">{texts.t("hosting.notSet")}</p>
+              )}
+              <div className="ccp-cards">
+                {list.map((p) => (
+                  <PleskCard key={p.id} texts={texts} base={base} plesk={p} onChanged={changed} />
+                ))}
+                {adding === kind && (
+                  <Card>
+                    <SectionTitle>{texts.t("hosting.add")}</SectionTitle>
+                    <PleskForm
+                      texts={texts}
+                      plesk={null}
+                      kind={kind}
+                      busy={busy}
+                      onSave={(input) => void add(input)}
+                      onCancel={() => setAdding(null)}
+                    />
+                    {error && <Notice tone="bad">{error}</Notice>}
+                  </Card>
+                )}
+              </div>
+            </section>
+          );
+        })}
       <SectionTitle>{texts.t("hosting.netcup")}</SectionTitle>
       <ul className="ccp-links">
         {NETCUP_LINKS.map((l) => (

@@ -333,3 +333,8 @@ body {
   align-self: center;
   font-weight: 600;
 }
+
+.ccp-more summary {
+  cursor: pointer;
+  color: var(--ba-muted);
+}

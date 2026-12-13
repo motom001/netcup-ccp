@@ -10,11 +10,33 @@
 import { randomBytes } from "node:crypto";
 import type { PleskKind } from "../shared/types.ts";
 
+/** One Plesk sign-in of the web hosting (one per hosting package; web and mail apart). */
 export interface Plesk {
-  readonly url: string | null;
+  readonly id: string;
+  readonly name: string;
+  readonly kind: PleskKind;
+  readonly url: string;
   readonly user: string | null;
   readonly password: string | null;
+  /**
+   * Plesk account to switch to after the sign-in, as in netcup's auto-login link
+   * (/smb/account/switch/id/<id>); `null` = Plesk's start page.
+   */
+  readonly switchId: string | null;
+  /** From the environment (or the demo): not changeable in the panel. */
   readonly fixed: boolean;
+}
+
+/** At most this many Plesk entries per account. */
+export const MAX_PLESKS = 20;
+
+/** "" or missing → `null`; digits → the id; else `undefined` (invalid). */
+export function switchIdOf(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  const text =
+    typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "?";
+  if (text === "") return null;
+  return /^\d{1,10}$/u.test(text) ? text : undefined;
 }
 
 export const PLESK_KINDS: readonly PleskKind[] = ["web", "mail"];
@@ -35,6 +57,13 @@ export function pleskUrl(input: string): string | null {
   }
 }
 
+/** Plesk's page after the login: switched to the given account, or Plesk's start. */
+export function afterLogin(kind: PleskKind, id: string | null): string | null {
+  if (id === null) return null;
+  const view = kind === "mail" ? "/smb/email-address/list" : "/smb/web/view";
+  return `/smb/account/switch/id/${id}?returnUrl=${encodeURIComponent(view)}`;
+}
+
 /** Where Plesk takes its login form. */
 export const loginAction = (url: string) => new URL("/login_up.php", url).href;
 
@@ -44,6 +73,7 @@ interface Pending {
   readonly action: string;
   readonly user: string;
   readonly password: string;
+  readonly redirect: string | null;
   readonly until: number;
 }
 
@@ -58,7 +88,7 @@ export class PleskLogins {
   }
 
   /** A token for one sign-in at this Plesk. */
-  issue(url: string, user: string, password: string): string {
+  issue(url: string, user: string, password: string, redirect: string | null = null): string {
     const now = this.clock();
     for (const [token, p] of this.pending) if (p.until <= now) this.pending.delete(token);
     if (this.pending.size > 100) this.pending.clear();
@@ -67,6 +97,7 @@ export class PleskLogins {
       action: loginAction(url),
       user,
       password,
+      redirect,
       until: now + PleskLogins.VALID_MS,
     });
     return token;
@@ -83,7 +114,11 @@ export class PleskLogins {
 <body>
 <form id="plesk" method="post" action="${escape(found.action)}">
 <input type="hidden" name="login_name" value="${escape(found.user)}">
-<input type="hidden" name="passwd" value="${escape(found.password)}">
+<input type="hidden" name="passwd" value="${escape(found.password)}">${
+      found.redirect
+        ? `\n<input type="hidden" name="success_redirect_url" value="${escape(found.redirect)}">`
+        : ""
+    }
 <button type="submit">${escape(texts.button)}</button>
 </form>
 <script nonce="${nonce}">document.getElementById("plesk").submit();</script>

@@ -273,14 +273,18 @@ export interface SitesAnswer {
 
 export type PleskKind = "web" | "mail";
 
-/** A Plesk of the account's web hosting, as the browser sees it: never the password. */
+/** A Plesk sign-in of the account's web hosting, as the browser sees it: never the password. */
 export interface PleskView {
+  readonly id: string;
+  readonly name: string;
   readonly kind: PleskKind;
-  /** Address of the Plesk, e.g. "https://host.example.net:8443/"; `null` = not set. */
-  readonly url: string | null;
+  /** Address of the Plesk, e.g. "https://host.example.net:8443/". */
+  readonly url: string;
   readonly user: string | null;
   /** A password is kept, so the panel can sign in. */
   readonly password: boolean;
+  /** Plesk account switched to after the sign-in; `null` = none. */
+  readonly switchId: string | null;
   /** Set in the environment: not changeable in the panel. */
   readonly fixed: boolean;
 }
@@ -289,11 +293,14 @@ export interface HostingView {
   readonly plesks: readonly PleskView[];
 }
 
-/** What the browser sends to set a Plesk; an empty password keeps the one kept. */
+/** What the browser sends to add or change a Plesk; an empty password keeps the one kept. */
 export interface PleskInput {
+  readonly kind: PleskKind;
+  readonly name: string;
   readonly url: string;
   readonly user: string;
   readonly password?: string;
   /** Forget the password. */
   readonly forgetPassword?: boolean;
+  readonly switchId?: string;
 }
