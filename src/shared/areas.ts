@@ -10,8 +10,8 @@ export const GROUPS = ["netcup", "accounts", "maintenance"] as const;
 export const AREAS: readonly AreaDefinition[] = [
   { path: "dns", group: "netcup", middle: true, onTheGo: 1 },
   { path: "servers", group: "netcup", middle: true, onTheGo: 2 },
-  { path: "sites", group: "netcup", onTheGo: 3 },
   { path: "hosting", group: "netcup" },
   { path: "netcup-accounts", group: "accounts", middle: true, counter: "accounts", onTheGo: 4 },
+  { path: "checks", group: "maintenance", middle: true, onTheGo: 3 },
   { path: "container", group: "maintenance" },
 ];

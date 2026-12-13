@@ -83,12 +83,6 @@ Die Prüfung fragt DNS-Server direkt, der Container braucht also ausgehendes DNS
 
 ![Veröffentlichungsstatus einer DNS-Änderung (Demo)](docs/screenshots/dns-status.png)
 
-### E-Mail-Check
-
-Darunter fragt der „E-Mail-Check“ den ersten öffentlichen Resolver, wie fremde Mailserver die Domain sehen: **MX** (wohin E-Mails gehen), **SPF** (ein Eintrag, endet auf `-all` oder `~all`, höchstens 10 DNS-Abfragen), **DKIM** (ein Schlüssel unter einem der üblichen Selektoren wie `default`, den Plesk nutzt), **DMARC** (ein Eintrag unter `_dmarc` mit Richtlinie und Berichtsadresse) und, über die CCP-API, **DNSSEC**. Jede Prüfung bekommt ein Urteil und die gefundenen Werte.
-
-![E-Mail-Check einer Domain (Demo)](docs/screenshots/mail-check.png)
-
 ## Ansichten
 
 | Übersicht                                   | Kundenkonten                                   |
@@ -105,11 +99,21 @@ Die Server kommen aus netcups Server Control Panel (SCP-REST-API). Es hat eine e
 
 Das Token bleibt gültig, solange es mindestens alle 30 Tage genutzt wird; das Panel nutzt es einmal am Tag. netcup kann bei jeder Nutzung ein neues ausgeben: Das Panel behält das neueste in `DATA_DIR/accounts.json`, ohne `DATA_DIR` nur im Speicher (dann nach einem Neustart neu verbinden oder eins als `NETCUP_SCP_REFRESH_TOKEN` mitgeben). „Trennen“ beendet die Anmeldung auch bei netcup. Ist in den REST-API-Einstellungen des SCP eine IP-Freigabeliste gesetzt, muss die öffentliche Adresse des Containers darauf stehen.
 
-## Websites
+## Prüfungen
 
-„Websites“ überwacht die Adressen, die du pro Kundenkonto einträgst (im Panel oder per `NETCUP_SITES`): je ein GET, ohne Weiterleitungen zu folgen, alle 15 Minuten im Hintergrund und beim Öffnen der Seite. Es zeigt Statuscode und Antwortzeit, Ablaufdatum, Resttage und Aussteller des Zertifikats und seit wann eine Website so ist, wie sie ist. Eine Website, die nicht antwortet, mit 5xx antwortet oder ein abgelaufenes oder nicht vertrauenswürdiges Zertifikat hat (auch mit falschem Hostnamen), ist rot. Ein Zertifikat mit weniger als 14 Tagen Restlaufzeit, eine 4xx-Antwort oder reines http ist gelb. Rote Websites und bald ablaufende Zertifikate stehen auch in der Übersicht. „Domains übernehmen“ trägt `https://<domain>/` für jede Domain des Kontos ein. Die Ergebnisse liegen nur im Speicher.
+Unter „Prüfungen“ (unten, neben dem Container) behält das Panel im Blick, was netcup nicht zeigt: Websites mit ihren Zertifikaten und die E-Mail-Einstellungen jeder Domain.
+
+### Websites und Zertifikate
+
+„Websites und Zertifikate“ überwacht die Adressen, die du pro Kundenkonto einträgst (im Panel oder per `NETCUP_SITES`): je ein GET, ohne Weiterleitungen zu folgen, alle 15 Minuten im Hintergrund und beim Öffnen der Seite. Es zeigt Statuscode und Antwortzeit, Ablaufdatum, Resttage und Aussteller des Zertifikats und seit wann eine Website so ist, wie sie ist. Eine Website, die nicht antwortet, mit 5xx antwortet oder ein abgelaufenes oder nicht vertrauenswürdiges Zertifikat hat (auch mit falschem Hostnamen), ist rot. Ein Zertifikat mit weniger als 14 Tagen Restlaufzeit, eine 4xx-Antwort oder reines http ist gelb. Rote Websites und bald ablaufende Zertifikate stehen auch in der Übersicht. „Domains übernehmen“ trägt `https://<domain>/` für jede Domain des Kontos ein. Die Ergebnisse liegen nur im Speicher.
 
 ![Websites (Demo)](docs/screenshots/sites.png)
+
+### E-Mail-Check
+
+Der „E-Mail-Check“ fragt den ersten öffentlichen Resolver, wie fremde Mailserver die Domain sehen: **MX** (wohin E-Mails gehen), **SPF** (ein Eintrag, endet auf `-all` oder `~all`, höchstens 10 DNS-Abfragen), **DKIM** (ein Schlüssel unter einem der üblichen Selektoren wie `default`, den Plesk nutzt), **DMARC** (ein Eintrag unter `_dmarc` mit Richtlinie und Berichtsadresse) und, über die CCP-API, **DNSSEC**. Jede Prüfung bekommt ein Urteil und die gefundenen Werte.
+
+![E-Mail-Check einer Domain (Demo)](docs/screenshots/mail-check.png)
 
 ## Webhosting
 

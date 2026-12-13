@@ -338,3 +338,7 @@ body {
   cursor: pointer;
   color: var(--ba-muted);
 }
+
+.ccp-list-section {
+  padding: 16px 16px 4px;
+}
