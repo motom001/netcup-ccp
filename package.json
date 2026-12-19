@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@basis-app/ui": "^0.6.0",
-    "@basis-app/workbench": "^0.2.0",
+    "@basis-app/workbench": "^0.7.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
